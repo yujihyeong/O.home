@@ -24,19 +24,13 @@ export interface Notif {
   href: string;              // 클릭 시 이동
   date: string;
   read: boolean;
-  readAt?: string;           // 읽은 시각 — 하루 지나면 목록에서 정리 (v2.0 사용자 요청)
+  readAt?: string;           // 읽은 시각
 }
 
-/** 읽고 하루가 지난 알림은 목록에서 치운다 (v2.0 사용자 요청).
- *  안 읽은 알림은 아무리 오래돼도 남는다 — 놓친 것을 임의로 지우면 안 되니까. */
-const KEEP_READ_MS = 24 * 60 * 60 * 1000;
-export function pruneNotifs(list: Notif[], now = Date.now()): Notif[] {
-  return list.filter(n => {
-    if (!n.read) return true;
-    const t = Date.parse(n.readAt ?? '');
-    return !Number.isFinite(t) || now - t < KEEP_READ_MS;
-  });
-}
+/** 지난 알림도 다 볼 수 있게 (사용자 요청 — 매달 바뀐 프롬프트 비밀번호 알림이 하루 뒤 사라져 잃어버림).
+ *  예전에는 읽고 하루 지나면 지웠지만, 이제는 저절로 지우지 않는다 — 「읽은 알림 정리」로 손으로만 치운다.
+ *  너무 많이 쌓이지 않게 최근 MAX_KEEP개까지만 남긴다. */
+const MAX_KEEP = 300;
 
 const KEY = 'ohome.notif.v1';
 const SET_KEY = 'ohome.notifset.v1'; // 회원별 알림 항목 on/off — { [userId]: { rp, comment, guest } }
@@ -50,7 +44,7 @@ export function readNotifs(): Notif[] {
   try {
     const all = JSON.parse(localStorage.getItem(KEY) ?? '[]') as Notif[];
     // 예전에 쌓인 역극 알림도 보이지 않게 정리한다 (역극 알림 기능 삭제)
-    const kept = pruneNotifs(all).filter(n => (n.type as string) !== 'rp');
+    const kept = all.filter(n => (n.type as string) !== 'rp');
     // 정리된 게 있으면 저장까지 (다음 번에 또 훑지 않게) — 여기서 이벤트를 쏘면 렌더 중 갱신이 되어 안 쏜다
     if (kept.length !== all.length) {
       try { localStorage.setItem(KEY, JSON.stringify(kept)); } catch { /* 무시 */ }
@@ -60,7 +54,7 @@ export function readNotifs(): Notif[] {
 }
 
 function write(list: Notif[]) {
-  try { localStorage.setItem(KEY, JSON.stringify(list.slice(0, 100))); } catch { /* 무시 */ }
+  try { localStorage.setItem(KEY, JSON.stringify(list.slice(0, MAX_KEEP))); } catch { /* 무시 */ }
   window.dispatchEvent(new Event(NOTIF_EVENT));
 }
 
@@ -191,8 +185,8 @@ export async function selfTestNotif(userId: string): Promise<string> {
 let lastSync = 0;
 /**
  * 서버에 쌓인 내 알림 받아 가기 (v2.0) — 접속·벨 열기·실시간 신호에서 부른다.
- * 받아 가며 정리도 한다: 같은 묶음(역극 등)으로 겹친 안 읽은 행은 최신만 남기고,
- * 읽고 하루 지난 행은 서버에서도 지운다 — 모두 내 행이라 지울 수 있다.
+ * 받아 가며 정리도 한다: 같은 묶음(역극 등)으로 겹친 안 읽은 행은 최신만 남긴다.
+ * 읽은 행은 지우지 않는다 (지난 알림 보기 — 사용자 요청).
  */
 export async function syncNotifs(userId: string, force = false): Promise<void> {
   if (!isServerMode() || !userId) return;
@@ -228,12 +222,8 @@ export async function syncNotifs(userId: string, force = false): Promise<void> {
       if (seen.has(k)) { drop.push(x); byId.delete(x.id); changed = true; }
       else seen.set(k, x);
     }
-    // 읽고 하루 지난 내 행은 서버에서도 정리
-    const stale = mine.filter(r => {
-      const t = Date.parse(r.readAt ?? '');
-      return r.read && Number.isFinite(t) && now - t > 24 * 60 * 60 * 1000;
-    });
-    const del = [...drop, ...stale.filter(s => !drop.some(d => d.id === s.id))];
+    // 읽은 행은 서버에서도 지우지 않는다 — 지난 알림을 다른 기기에서도 볼 수 있게 (사용자 요청)
+    const del = drop;
     if (del.length) mirrorToServer(del, []);
     if (changed) {
       write([...byId.values()].sort((a, b) => b.date.localeCompare(a.date)));
@@ -260,7 +250,7 @@ export function markAllRead(userId: string) {
   mirrorToServer(before, before.map(n => next.find(x => x.id === n.id)!));
 }
 
-/** 읽은 알림 지금 바로 정리 (v2.0 사용자 요청 — 하루를 기다리지 않고 손으로) */
+/** 읽은 알림 정리 (v2.0 사용자 요청 — 손으로) */
 export function clearReadNotifs(userId: string) {
   const list = readNotifs();
   const gone = list.filter(n => n.toUserId === userId && n.read);

@@ -34,7 +34,8 @@ interface Lock { salt: string; iv: string; data: string; imgs: string[] }
 /** kw — 비밀번호 글(일반 게시판 글)용 콘텐츠 키를 게시판 키로 잠근 것 · kOpen — 게시판 비밀번호를 풀었을 때의 날 키
  *  (글마다 다시 잠그지 않고, 비밀번호가 바뀌면 이 키 하나만 새 비밀번호로 다시 잠근다) */
 interface Wrapped { iv: string; data: string }
-interface Stored { notice?: string; posts?: unknown; lock?: Lock; ordered?: boolean; rotated?: string; kw?: Wrapped; kOpen?: string }
+interface Stored { notice?: string; posts?: unknown; lock?: Lock; ordered?: boolean; rotated?: string; kw?: Wrapped; kOpen?: string; pw?: Wrapped }
+// pw — 지금 비밀번호 글자 그대로를 게시판 키로 잠가 둔 것 (사용자 요청 — 자동 변경 알림을 놓쳐도 관리자가 다시 볼 수 있게)
 
 /** 처음 한 번 맞춰 둘 글 순서 (사용자 요청) — 관리자가 순서를 한 번이라도 저장하면(ordered) 그 순서를 따른다 */
 const PREFERRED_ORDER = ['도브', '시오', '지선우', '춘열망'];
@@ -148,6 +149,8 @@ export interface PromptBoard {
   unlock: (pw: string) => Promise<boolean>;
   /** 비밀번호 걸기·바꾸기(문자열) / 풀기(null) — 열린 상태에서만 */
   setPassword: (pw: string | null) => Promise<void>;
+  /** 지금 비밀번호 (관리자 · 열린 상태에서만) — 모르면 null */
+  currentPassword: () => Promise<string | null>;
 }
 
 interface Cur { notice: string; posts: PromptPost[]; lock: Lock | null; ordered: boolean; rotated?: string }
@@ -214,7 +217,7 @@ export function usePromptBoard(isAdmin = false, member = false): PromptBoard {
     return () => { alive = false; };
   }, [isAdmin, member, loaded, sealed]); // eslint-disable-line react-hooks/exhaustive-deps
 
-  const write = useCallback((c: Cur, keys?: Pick<Stored, 'kw' | 'kOpen'>) => {
+  const write = useCallback((c: Cur, keys?: Pick<Stored, 'kw' | 'kOpen' | 'pw'>) => {
     cur.current = c;
     const out: Stored = c.lock ? { notice: c.notice, lock: c.lock } : { notice: c.notice, posts: c.posts };
     if (c.ordered) out.ordered = true;
@@ -223,8 +226,10 @@ export function usePromptBoard(isAdmin = false, member = false): PromptBoard {
     const prev = readStored();
     const kw = keys ? keys.kw : (c.lock && prev.lock?.salt === c.lock.salt ? prev.kw : undefined);
     const kOpen = keys ? keys.kOpen : (!c.lock ? prev.kOpen : undefined);
+    const pw = keys ? keys.pw : (c.lock && prev.lock?.salt === c.lock.salt ? prev.pw : undefined);
     if (kw) out.kw = kw;
     if (kOpen) out.kOpen = kOpen;
+    if (pw) out.pw = pw;
     try { setSetting(KEY, out); } catch { /* 무시 */ }
   }, []);
 
@@ -279,10 +284,16 @@ export function usePromptBoard(isAdmin = false, member = false): PromptBoard {
     setLock(lk);
     // 직접 바꾼 달은 그 달의 비밀번호로 친다 — 다음 자동 변경은 다음 달 1일
     write({ notice: c.notice, posts: c.posts, lock: lk, ordered: true, rotated: monthKst() },
-      { kw: content ? await wrapKey(key, content) : undefined });
+      { kw: content ? await wrapKey(key, content) : undefined, pw: await sealPw(key, pw) });
   }, [write]);
 
-  return { loaded, notice, setNotice, locked: !!lock, sealed, posts, savePosts, unlock, setPassword };
+  const currentPassword = useCallback(async () => {
+    const st = readStored();
+    if (!st.pw || !keyRef.current || st.lock?.salt !== cur.current.lock?.salt) return null;
+    return openPw(keyRef.current, st.pw);
+  }, []);
+
+  return { loaded, notice, setNotice, locked: !!lock, sealed, posts, savePosts, unlock, setPassword, currentPassword };
 }
 
 /* ---------- 매달 1일 자동 변경 (사용자 요청) ----------
@@ -292,6 +303,16 @@ export function usePromptBoard(isAdmin = false, member = false): PromptBoard {
 export const ROTATED_EVT = 'ohome-prompt-rotated';
 const ROTATE_CHARS = 'abcdefghjkmnpqrstuvwxyz23456789';   // 헷갈리는 0·o·1·l·i 빼고
 export const monthKst = () => new Date(Date.now() + 9 * 3600_000).toISOString().slice(0, 7);
+async function sealPw(boardKey: CryptoKey, pw: string): Promise<Wrapped> {
+  const iv = crypto.getRandomValues(new Uint8Array(12));
+  const data = await crypto.subtle.encrypt({ name: 'AES-GCM', iv: iv as BufferSource }, boardKey, enc.encode(pw));
+  return { iv: toB64(iv), data: toB64(data) };
+}
+async function openPw(boardKey: CryptoKey, w: Wrapped): Promise<string | null> {
+  try {
+    return dec.decode(await crypto.subtle.decrypt({ name: 'AES-GCM', iv: fromB64(w.iv) as BufferSource }, boardKey, fromB64(w.data) as BufferSource));
+  } catch { return null; }
+}
 function randomPassword(n = 4): string {
   const b = crypto.getRandomValues(new Uint8Array(n));
   return Array.from(b, x => ROTATE_CHARS[x % ROTATE_CHARS.length]).join('');
@@ -326,7 +347,7 @@ export async function rotatePromptPasswordIfDue(): Promise<string | null> {
   // 비밀번호 글 키도 새 비밀번호로 (못 풀면 그대로 두지 않고 빼서, 옛 비밀번호로 열리는 일이 없게)
   const content = await contentKeyFrom(st, key);
   await rememberKey(nk, salt, true);
-  const next: Stored = { ...st, lock: nlk, rotated: m };
+  const next: Stored = { ...st, lock: nlk, rotated: m, pw: await sealPw(nk, pw) };
   delete next.kw;
   if (content) next.kw = await wrapKey(nk, content);
   setSetting(KEY, next);
