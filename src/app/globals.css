@@ -149,6 +149,7 @@ a{color:inherit;text-decoration:none}
 .notif-menu .nh .all{width:auto;padding:3px 8px;font-size:calc(10.5px*var(--fs,1));color:var(--accent)}
 .notif-menu .empty{padding:14px 12px;font-size:calc(11.5px*var(--fs,1));color:var(--faint)}
 .notif-menu .nt{display:block}
+.notif-menu .nt.more{text-align:center;font-size:calc(11px*var(--fs,1));color:var(--accent)}
 .notif-menu .nt b{display:block;font-size:calc(11.5px*var(--fs,1));font-weight:700}
 .notif-menu .nt span{display:block;font-size:calc(10.5px*var(--fs,1));opacity:.75;margin-top:2px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .notif-menu .nt small{display:block;font-size:calc(9.5px*var(--fs,1));opacity:.55;margin-top:3px}

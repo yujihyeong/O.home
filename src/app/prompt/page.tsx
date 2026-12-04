@@ -186,14 +186,20 @@ function NoticeBox({ text, editable, onSave }: { text: string; editable: boolean
 
 /** 잠금 화면 — 비밀번호를 넣어야 목록·글이 보인다 */
 /** 비밀번호 걸기·바꾸기·풀기 */
-function PasswordModal({ open, locked, onClose, onSet }: {
+function PasswordModal({ open, locked, onClose, onSet, current }: {
   open: boolean; locked: boolean; onClose: () => void; onSet: (pw: string | null) => Promise<void>;
+  current: () => Promise<string | null>;
 }) {
   const toast = useToast();
   const [a, setA] = useState('');
   const [b, setB] = useState('');
   const [busy, setBusy] = useState(false);
-  useEffect(() => { if (open) { setA(''); setB(''); } }, [open]);
+  const [now, setNow] = useState<string | null>(null);
+  useEffect(() => {
+    if (!open) return;
+    setA(''); setB(''); setNow(null);
+    if (locked) void current().then(setNow);
+  }, [open, locked, current]);
   const run = async (pw: string | null, msg: string) => {
     setBusy(true);
     try { await onSet(pw); toast(msg); onClose(); } catch (e) { toast(e instanceof Error ? e.message : String(e)); }
@@ -211,6 +217,13 @@ function PasswordModal({ open, locked, onClose, onSet }: {
         </>
       )}>
       <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
+        {/* 지금 비밀번호 (사용자 요청 — 자동 변경 알림을 놓쳐도 여기서 다시 볼 수 있게) */}
+        {locked && (
+          <p className="hint" style={{ margin: 0 }}>
+            지금 비밀번호 · {now ? <b style={{ fontSize: '1.15em', letterSpacing: '.08em', color: 'var(--ink)' }}>{now}</b>
+              : '기록이 없어요 — 아래에서 새로 정하면 다음부터 여기 보여요'}
+          </p>
+        )}
         <input className="pr-in" type="password" autoComplete="new-password" placeholder={locked ? '새 비밀번호 (4자 이상)' : '비밀번호 (4자 이상)'} value={a} onChange={e => setA(e.target.value)} />
         <input className="pr-in" type="password" autoComplete="new-password" placeholder="한 번 더" value={b} onChange={e => setB(e.target.value)} />
         {b && a !== b && <p className="hint" style={{ margin: 0, color: 'var(--accent)' }}>두 칸이 서로 달라요</p>}
@@ -219,7 +232,7 @@ function PasswordModal({ open, locked, onClose, onSet }: {
           <b> 잊어버리면 되찾을 방법이 없어요.</b> 공지는 잠금 화면에도 보여요.
         </p>
         <p className="hint" style={{ margin: 0, lineHeight: 1.7 }}>
-          🔁 매달 1일 이후 관리자가 홈에 처음 들어오면 <b>랜덤 4글자</b>로 자동으로 바뀌고, 새 비밀번호는 🔔 알림으로 알려 드려요.
+          🔁 매달 1일 이후 관리자가 홈에 처음 들어오면 <b>랜덤 4글자</b>로 자동으로 바뀌고, 새 비밀번호는 🔔 알림과 이 창에서 볼 수 있어요.
         </p>
       </div>
     </Modal>
@@ -327,7 +340,7 @@ function PromptInner() {
         )}
       </div>
       {loaded && <NoticeBox text={board.notice} editable={isAdmin} onSave={board.setNotice} />}
-      <PasswordModal open={pwOpen} locked={board.locked} onClose={() => setPwOpen(false)} onSet={board.setPassword} />
+      <PasswordModal open={pwOpen} locked={board.locked} onClose={() => setPwOpen(false)} onSet={board.setPassword} current={board.currentPassword} />
       {loaded && !posts.length
         ? (
           <div className="panel" style={{ padding: 26 }}>

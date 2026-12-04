@@ -103,6 +103,7 @@ export function TopBar() {
 
   // 알림 (4.13) — 발생 지점의 커스텀 이벤트로 갱신
   const [notifs, setNotifs] = useState<Notif[]>([]);
+  const [showPast, setShowPast] = useState(false);
   const [notifVer, setNotifVer] = useState(0); // 설정 토글 리렌더용
   useEffect(() => {
     const load = () => { setNotifs(readNotifs()); setNotifVer(v => v + 1); };
@@ -311,13 +312,13 @@ export function TopBar() {
               {unread.length > 0 && (
                 <button className="all" onClick={() => markAllRead(user.id)}>모두 읽음</button>
               )}
-              {/* 읽은 알림은 하루 뒤 저절로 사라지지만, 바로 치우고 싶을 때 (v2.0 사용자 요청) */}
+              {/* 읽은 알림은 저절로 사라지지 않는다 (사용자 요청) — 치우고 싶을 때만 손으로 */}
               {myNotifs.some(n => n.read) && (
                 <button className="all" onClick={() => clearReadNotifs(user.id)}>읽은 알림 정리</button>
               )}
             </div>
             {myNotifs.length === 0 && <p className="empty">알림이 없습니다</p>}
-            {myNotifs.slice(0, 12).map(n => (
+            {(showPast ? myNotifs : myNotifs.slice(0, 12)).map(n => (
               <button key={n.id} className={`nt ${n.read ? 'rd' : ''}`}
                 onClick={() => { markRead(n.id); setNotifOpen(false); nav(n.href); }}>
                 <b>{n.title}</b>
@@ -325,6 +326,12 @@ export function TopBar() {
                 <small>{fmtNd(n.date)}</small>
               </button>
             ))}
+            {/* 지난 알림 보기 (사용자 요청) — 12개 넘게 쌓인 것도 전부 */}
+            {myNotifs.length > 12 && (
+              <button className="nt more" onClick={e => { e.stopPropagation(); setShowPast(v => !v); }}>
+                {showPast ? '접기 ▲' : `지난 알림 ${myNotifs.length - 12}개 더 보기 ▼`}
+              </button>
+            )}
             {mySet && (
               <div className="nset">
                 {(Object.keys(NOTIF_TYPE_LABEL) as NotifType[])
