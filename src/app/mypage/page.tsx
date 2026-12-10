@@ -25,14 +25,16 @@ import { PromptBackup, MYPROMPT_KEY, PB_PREFILL_EVT } from '@/components/ui/Prom
 import { PromptReader } from '@/components/ui/PromptReader';
 import { TextReader } from '@/components/ui/TextReader';
 import { OocBackup } from '@/components/ui/OocBackup';
+import { TagRoll } from '@/components/ui/TagRoll';
 
 /* ---------- 마이페이지 C안 (사용자 확정) — 위에 도구 바로가기 한 줄 · 그 밑에 백업 한 칸 · 내 정보는 「정보 수정」 안으로 ---------- */
-type ToolId = 'excerpt' | 'reader' | 'ocr' | 'meta';
+type ToolId = 'excerpt' | 'reader' | 'ocr' | 'meta' | 'tags';
 const ICON: Record<string, React.ReactNode> = {
   excerpt: <><path d="M6 4h9l3 3v13H6z" /><path d="M9 11h6M9 15h4" /></>,
   reader: <><rect x="4" y="4" width="16" height="16" rx="3" /><path d="M8 15l3-3 2 2 3-4" /></>,
   ocr: <path d="M5 6h14M12 6v12M8 18h8" />,
   meta: <path d="M5 7h14M10 11v6M14 11v6M7 7l1 12h8l1-12M9 7V4h6v3" />,
+  tags: <><rect x="4" y="4" width="16" height="16" rx="3.5" /><circle cx="9" cy="9" r="1.1" /><circle cx="15" cy="15" r="1.1" /><circle cx="15" cy="9" r="1.1" /><circle cx="9" cy="15" r="1.1" /></>,
   html: <path d="M8 8l-4 4 4 4M16 8l4 4-4 4M13 6l-2 12" />,
   collage: <><rect x="4" y="4" width="7" height="9" rx="1.5" /><rect x="13" y="4" width="7" height="6" rx="1.5" /><rect x="4" y="15" width="7" height="5" rx="1.5" /><rect x="13" y="12" width="7" height="8" rx="1.5" /></>,
 };
@@ -41,6 +43,7 @@ const TOOLS: { id: ToolId | 'html' | 'collage'; name: string; desc: string; href
   { id: 'reader', name: '프롬프트 읽기', desc: '생성 그림 속 프롬프트를 꺼내 복사 · 백업에 담기' },
   { id: 'ocr', name: '글자 읽기', desc: '글이 적힌 그림을 복사할 글로' },
   { id: 'meta', name: '메타데이터', desc: '사진 속 위치·기기·생성 정보 지우기 — 여러 장 한꺼번에' },
+  { id: 'tags', name: '태그 뽑기', desc: '배경·포즈·의상·분위기 태그를 무작위로' },
   { id: 'html', name: 'HTML 편집기', desc: '', href: '/mypage/html' },
   { id: 'collage', name: '사진 콜라주', desc: '', href: '/mypage/collage' },
 ];
@@ -303,6 +306,7 @@ export default function MyPage() {
           {tool === 'reader' && <PromptReader />}
           {tool === 'ocr' && <TextReader />}
           {tool === 'meta' && <MetaStrip />}
+          {tool === 'tags' && <TagRoll />}
         </div>
         <div className="form-actions" style={{ marginTop: 8 }}>
           <button className="btn btn-ghost" onClick={() => setTool(null)}>CLOSE</button>

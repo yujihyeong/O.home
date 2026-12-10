@@ -3892,7 +3892,7 @@ html[data-scene="night"] .lcs-widget{--lcs-a:#e0444f;--lcs-b:#9b1f3a;--lcs-c:#1f
 .mp-edit{border:1px solid var(--line);background:var(--panel);color:var(--sub);border-radius:99px;padding:7px 14px;font:600 calc(12px*var(--fs,1)) var(--sans);cursor:var(--cur-pointer,pointer)}
 .mp-edit.on,.mp-edit:hover{color:var(--accent);border-color:currentColor}
 .mp-grp{font-size:calc(11px*var(--fs,1));letter-spacing:.14em;color:var(--sub);font-weight:700;margin:6px 2px -4px}
-.mp-tools{display:grid;grid-template-columns:repeat(6,1fr);gap:10px}
+.mp-tools{display:grid;grid-template-columns:repeat(7,1fr);gap:10px}
 .mp-tool-btn{background:var(--panel);border:1px solid transparent;border-radius:var(--radius,16px);box-shadow:var(--sh-sm,0 4px 14px rgba(0,0,0,.06));padding:14px 4px 12px;display:flex;flex-direction:column;align-items:center;gap:8px;cursor:var(--cur-pointer,pointer);color:var(--ink);font-family:inherit;transition:transform .15s,border-color .15s}
 .mp-tool-btn:hover{transform:translateY(-2px);border-color:color-mix(in srgb,var(--accent) 40%,transparent)}
 .mp-tool-btn i{width:44px;height:44px;border-radius:14px;display:grid;place-items:center;background:color-mix(in srgb,var(--sub) 12%,transparent)}
@@ -3910,7 +3910,7 @@ html[data-scene="night"] .lcs-widget{--lcs-a:#e0444f;--lcs-b:#9b1f3a;--lcs-c:#1f
 .mp-bk-body>.panel,.mp-tool>.panel{padding:0!important;box-shadow:none;background:transparent;border-radius:0;overflow:visible}
 .mp-bk-body .pb-head h4{visibility:hidden}
 .mp-tool>.panel>h4:first-child{display:none}
-@media (max-width:640px){.mp-tools{grid-template-columns:repeat(3,1fr);gap:8px}.mp-tool-btn{padding:12px 4px 10px}.mp-tool-btn i{width:38px;height:38px}.mp-bk{padding:16px 14px 18px}.mp-seg{max-width:none}}
+@media (max-width:640px){.mp-tools{grid-template-columns:repeat(4,1fr);gap:8px}.mp-tool-btn{padding:12px 4px 10px}.mp-tool-btn i{width:38px;height:38px}.mp-bk{padding:16px 14px 18px}.mp-seg{max-width:none}}
 @media (min-width:641px){
   .mp-bk{position:relative}
   .mp-seg{max-width:360px}
@@ -3925,3 +3925,22 @@ html[data-scene="night"] .lcs-widget{--lcs-a:#e0444f;--lcs-b:#9b1f3a;--lcs-c:#1f
 .pb-genrow label .k-input,.pb-genrow label input{width:72px}
 .pb-gen{display:flex;flex-wrap:wrap;gap:5px}
 .pb-gen i{font-style:normal;font-size:calc(10.5px*var(--fs,1));font-weight:600;color:var(--sub);background:color-mix(in srgb,var(--sub) 12%,transparent);border-radius:99px;padding:2px 9px}
+
+/* 태그 뽑기 (마이페이지 도구) */
+.tg-opts{display:flex;flex-wrap:wrap;gap:10px 16px;justify-content:space-between;align-items:center;font-size:12px;color:var(--sub);margin-bottom:6px}
+.tg-opts>span{display:inline-flex;align-items:center;gap:7px}
+.tg-row{display:grid;grid-template-columns:78px 1fr 34px;gap:10px;align-items:center;padding:10px 0;border-top:1px solid var(--line)}
+.tg-row:first-child{border-top:0}
+.tg-cat{display:flex;align-items:center;gap:7px;font-weight:700;font-size:13.5px;cursor:pointer;color:var(--ink)}
+.tg-cat input{width:16px;height:16px;accent-color:var(--btn-dark,var(--ink))}
+.tg-tags{display:flex;flex-wrap:wrap;gap:6px;min-width:0}
+.tg-tag{display:inline-flex;align-items:baseline;gap:6px;padding:5px 10px;border-radius:8px;background:var(--seg-bg,#eef1e4);font:500 12.5px/1.3 ui-monospace,Menlo,monospace;color:var(--ink);text-align:left;transition:.13s}
+.tg-tag em{font:normal 11px var(--sans,inherit);opacity:.5}
+.tg-tag.lock{background:#f6e6df;color:#8a4a3b;box-shadow:inset 0 0 0 1.5px #e3b7a9}
+.tg-row.off .tg-tags{opacity:.35}
+.tg-dice{width:34px;height:34px;border-radius:9px;background:var(--seg-bg,#f1f1ea);font-size:15px;display:grid;place-items:center}
+.tg-dice:active{transform:rotate(25deg)}
+.tg-out{margin-top:12px;padding:12px 14px;border:1.5px dashed var(--line);border-radius:12px;font:500 12.5px/1.7 ui-monospace,Menlo,monospace;color:var(--ink);word-break:break-word;min-height:46px}
+.tg-foot{display:flex;flex-wrap:wrap;gap:8px;justify-content:space-between;align-items:center;margin-top:12px}
+.tg-act{display:inline-flex;gap:8px;align-items:center}
+@media (max-width:560px){.tg-row{grid-template-columns:1fr 34px}.tg-cat{grid-column:1/-1}.tg-tags{grid-column:1}}
