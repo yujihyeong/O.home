@@ -22,6 +22,15 @@ export type PromptCat = 'pose' | 'comp' | 'outfit' | 'sina' | 'young';
 // 캐릭터 대신 시나네 · 영이네 (사용자 요청) — 둘은 남 | 여로 한 번 더 나눈다
 const CATS: [PromptCat, string][] = [['pose', '작태'], ['comp', '구도'], ['outfit', '의상'], ['sina', '시나네'], ['young', '영이네']];
 export type PromptSub = 'm' | 'f';
+export type NaiVer = 'v4.5' | 'v5';
+const VERS: [NaiVer, string][] = [['v4.5', 'V4.5'], ['v5', 'V5']];
+/** 카드에 보일 생성 설정 한 줄 — 없으면 빈 배열 */
+const genBits = (p: { ver?: NaiVer; steps?: number; scale?: number }) => [
+  p.ver ? VERS.find(v => v[0] === p.ver)?.[1] : '',
+  p.steps != null ? `스텝 ${p.steps}` : '',
+  p.scale != null ? `가이던스 ${p.scale}` : '',
+].filter(Boolean) as string[];
+const toNum = (v: string, int: boolean) => { const n = int ? parseInt(v, 10) : parseFloat(v); return Number.isFinite(n) && n >= 0 ? n : undefined; };
 const SUBS: [PromptSub, string][] = [['m', '남'], ['f', '여']];
 const hasSub = (c: PromptCat) => c === 'sina' || c === 'young';
 /** 예전 「캐릭터」(char)로 저장한 것은 시나네로 보여 준다 */
@@ -41,7 +50,11 @@ export interface MyPrompt {
   memo: string;
   img: string | null;     // 예시 그림 (blob id 또는 주소)
   date: string;           // 마지막으로 고친 때 ISO
-  adminOnly?: boolean;    // 관리자 전용 백업 (사용자 요청) — 서버엔 private로 저장돼 관리자만 받는다
+  adminOnly?: boolean;
+  // 생성 설정 (사용자 요청) — NovelAI 모델 · 스텝 · 가이던스(CFG). 모두 선택
+  ver?: NaiVer;
+  steps?: number;
+  scale?: number;    // 관리자 전용 백업 (사용자 요청) — 서버엔 private로 저장돼 관리자만 받는다
 }
 
 /** 주소용으로 바뀐 글(%20 · %3A …)을 되돌린다 — NovelAI 등에서 복사하면 이렇게 붙을 때가 있다 (사용자 제보).
@@ -143,7 +156,8 @@ function Thumb({ src, open, onToggle, onZoom }: { src: string; open: boolean; on
 }
 
 export const fmt = (iso: string) => { const d = new Date(iso); return `${d.getFullYear()}.${String(d.getMonth() + 1).padStart(2, '0')}.${String(d.getDate()).padStart(2, '0')}`; };
-const EMPTY = { cat: 'pose' as PromptCat, sub: 'm' as PromptSub, title: '', prompt: '', negative: '', memo: '', img: null as string | null };
+const EMPTY = { cat: 'pose' as PromptCat, sub: 'm' as PromptSub, title: '', prompt: '', negative: '', memo: '', img: null as string | null,
+  ver: '' as NaiVer | '', steps: '', scale: '' };
 
 /** adminOnly — 관리자만 보는 백업칸 (사용자 요청). 같은 표에 private(올린 관리자·관리자만 읽음)로 저장한다 */
 export function PromptBackup({ adminOnly = false }: { adminOnly?: boolean } = {}) {
@@ -182,9 +196,10 @@ export function PromptBackup({ adminOnly = false }: { adminOnly?: boolean } = {}
   // 「프롬프트 읽기」에서 꺼낸 것을 그대로 새 프롬프트로 (사용자 요청) — 그림도 함께(메타데이터는 지워서 올린다)
   useEffect(() => {
     const h = (e: Event) => {
-      const d = (e as CustomEvent<{ prompt: string; negative: string; file?: File; adminOnly?: boolean }>).detail;
+      const d = (e as CustomEvent<{ prompt: string; negative: string; file?: File; adminOnly?: boolean; ver?: NaiVer; steps?: number; scale?: number }>).detail;
       if (!!d.adminOnly !== adminOnly) return;   // 담을 칸이 정해져 있다
-      setEdit({ ...EMPTY, cat, sub, prompt: d.prompt, negative: d.negative });
+      setEdit({ ...EMPTY, cat, sub, prompt: d.prompt, negative: d.negative,
+        ver: d.ver ?? '', steps: d.steps != null ? String(d.steps) : '', scale: d.scale != null ? String(d.scale) : '' });
       if (d.file) {
         setUpBusy(true);
         putBlob(d.file)
@@ -226,6 +241,10 @@ export function PromptBackup({ adminOnly = false }: { adminOnly?: boolean } = {}
       cat: edit.cat, ...(hasSub(edit.cat) ? { sub: edit.sub } : {}), title: edit.title.trim() || '제목 없음', prompt: edit.prompt.trim(), negative: edit.negative.trim(),
       memo: edit.memo.trim(), img: edit.img, date: now,
     };
+    if (edit.ver) item.ver = edit.ver;
+    const st = toNum(edit.steps, true), sc = toNum(edit.scale, false);
+    if (st != null) item.steps = st;
+    if (sc != null) item.scale = sc;
     setAll(edit.id ? all.map(p => (p.id === edit.id ? item : p)) : [item, ...all]);
     setCat(item.cat);
     if (item.sub) setSub(item.sub);
@@ -269,7 +288,7 @@ export function PromptBackup({ adminOnly = false }: { adminOnly?: boolean } = {}
             <div className="pb-top">
               <b>{p.title}</b>
               {canEdit(p) && (<>
-                <button type="button" className="pb-mini" onClick={() => setEdit({ id: p.id, cat: catOf(p), sub: subOf(p), title: p.title, prompt: fixEncoded(p.prompt), negative: fixEncoded(p.negative), memo: p.memo, img: p.img })}>고치기</button>
+                <button type="button" className="pb-mini" onClick={() => setEdit({ id: p.id, cat: catOf(p), sub: subOf(p), title: p.title, prompt: fixEncoded(p.prompt), negative: fixEncoded(p.negative), memo: p.memo, img: p.img, ver: p.ver ?? '', steps: p.steps != null ? String(p.steps) : '', scale: p.scale != null ? String(p.scale) : '' })}>고치기</button>
                 <button type="button" className="pb-mini danger" onClick={() => setDel(p)}>삭제</button>
               </>)}
             </div>
@@ -278,6 +297,7 @@ export function PromptBackup({ adminOnly = false }: { adminOnly?: boolean } = {}
               {/* 그림이 있으면 그림을 눌러야 태그가 보인다 — 그림이 없으면 바로 */}
               {(!p.img || openIds.has(p.id) || !!q.trim()) && (
                 <div className="pb-texts">
+                  {genBits(p).length > 0 && <div className="pb-gen">{genBits(p).map(g => <i key={g}>{g}</i>)}</div>}
                   {p.prompt && <PromptBlock label="PROMPT" text={fixEncoded(p.prompt)} />}
                   {p.negative && <PromptBlock label="NEGATIVE" text={fixEncoded(p.negative)} neg />}
                 </div>
@@ -313,6 +333,17 @@ export function PromptBackup({ adminOnly = false }: { adminOnly?: boolean } = {}
               </div>
             )}
             <KInput value={edit.title} onChange={e => setEdit({ ...edit, title: e.target.value })} placeholder="제목 (예: 앉아서 턱 괴기)" maxLength={60} />
+            {/* 생성 설정 (사용자 요청) — 모델 · 스텝 · 가이던스. 비워 둬도 된다 */}
+            <div className="pb-genrow">
+              <div className="mini-seg" role="group" aria-label="모델">
+                {VERS.map(([k, l]) => <button key={k} type="button" className={edit.ver === k ? 'on' : ''}
+                  onClick={() => setEdit({ ...edit, ver: edit.ver === k ? '' : k })}>{l}</button>)}
+              </div>
+              <label>스텝<KInput type="number" inputMode="numeric" min={1} max={50} step={1} value={edit.steps}
+                onChange={e => setEdit({ ...edit, steps: e.target.value })} placeholder="28" /></label>
+              <label>가이던스<KInput type="number" inputMode="decimal" min={0} max={20} step={0.1} value={edit.scale}
+                onChange={e => setEdit({ ...edit, scale: e.target.value })} placeholder="5" /></label>
+            </div>
             <label className="pb-flabel">PROMPT</label>
             <KTextarea value={edit.prompt} onChange={e => setEdit({ ...edit, prompt: fixEncoded(e.target.value) })} spellCheck={false}
               placeholder="1boy, sitting, chin rest, looking at viewer, ..." style={{ minHeight: 90, fontFamily: 'ui-monospace, Menlo, Consolas, monospace', fontSize: 12.5 }} />

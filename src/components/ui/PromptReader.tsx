@@ -39,7 +39,7 @@ export function PromptReader() {
     if (!info) return;
     const c = tab > 0 ? info.chars[tab - 1] : null;
     window.dispatchEvent(new CustomEvent(PB_PREFILL_EVT, {
-      detail: { prompt: c ? c.pos : info.base, negative: c ? c.neg : info.negative, file: file ?? undefined, adminOnly },
+      detail: { prompt: c ? c.pos : info.base, negative: c ? c.neg : info.negative, file: file ?? undefined, adminOnly, ...info.gen },
     }));
   };
 

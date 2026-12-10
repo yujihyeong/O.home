@@ -3918,3 +3918,10 @@ html[data-scene="night"] .lcs-widget{--lcs-a:#e0444f;--lcs-b:#9b1f3a;--lcs-c:#1f
   .mp-bk-body .pb-head{position:absolute;top:16px;right:22px;margin:0}
   .mp-bk-body .pb-head h4{display:none}
 }
+
+/* 프롬프트 백업 — 생성 설정 (모델 · 스텝 · 가이던스) */
+.pb-genrow{display:flex;align-items:center;gap:10px;flex-wrap:wrap}
+.pb-genrow label{display:flex;align-items:center;gap:6px;font-size:calc(11.5px*var(--fs,1));color:var(--sub);font-weight:600}
+.pb-genrow label .k-input,.pb-genrow label input{width:72px}
+.pb-gen{display:flex;flex-wrap:wrap;gap:5px}
+.pb-gen i{font-style:normal;font-size:calc(10.5px*var(--fs,1));font-weight:600;color:var(--sub);background:color-mix(in srgb,var(--sub) 12%,transparent);border-radius:99px;padding:2px 9px}
