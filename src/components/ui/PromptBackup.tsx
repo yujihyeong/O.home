@@ -30,6 +30,18 @@ const genBits = (p: { ver?: NaiVer; steps?: number; scale?: number }) => [
   p.steps != null ? `스텝 ${p.steps}` : '',
   p.scale != null ? `가이던스 ${p.scale}` : '',
 ].filter(Boolean) as string[];
+/** 메모 속 「v5 28/7」 · 「V4.5 28/5.5」 꺼내기 — 하나도 없으면 null. rest = 꺼내고 남은 메모 */
+export function memoGen(memo: string): { ver?: NaiVer; steps?: number; scale?: number; rest: string } | null {
+  let rest = memo;
+  let ver: NaiVer | undefined, steps: number | undefined, scale: number | undefined;
+  const v = /(^|[^a-z0-9])v\s*(4\.5|5)(?![\d.])/i.exec(rest);
+  if (v) { ver = v[2] === '5' ? 'v5' : 'v4.5'; rest = rest.slice(0, v.index + v[1].length) + rest.slice(v.index + v[0].length); }
+  const n = /(?<!\d)(\d{1,3})\s*\/\s*(\d{1,2}(?:\.\d+)?)(?![\d.])/.exec(rest);
+  if (n) { steps = parseInt(n[1], 10); scale = parseFloat(n[2]); rest = rest.slice(0, n.index) + rest.slice(n.index + n[0].length); }
+  if (!v && !n) return null;
+  rest = rest.replace(/^[\s,·/|-]+|[\s,·/|-]+$/g, '').replace(/\s{2,}/g, ' ');
+  return { ver, steps, scale, rest };
+}
 const toNum = (v: string, int: boolean) => { const n = int ? parseInt(v, 10) : parseFloat(v); return Number.isFinite(n) && n >= 0 ? n : undefined; };
 const SUBS: [PromptSub, string][] = [['m', '남'], ['f', '여']];
 const hasSub = (c: PromptCat) => c === 'sina' || c === 'young';
@@ -176,10 +188,25 @@ export function PromptBackup({ adminOnly = false }: { adminOnly?: boolean } = {}
     fixed.current = true;
     // 관리자 전용 백업은 건드리지 않는다
     const stale = (p: MyPrompt) => p.authorId === user.id && p.visibility !== 'member' && !p.adminOnly;
-    if (all.some(stale)) {   // OOC는 늘 member라 걸리지 않는다
-      setAll(all.map(p => (stale(p) ? { ...p, visibility: 'member' as const, authorName: p.authorName ?? user.nickname } : p)));
-    }
-  }, [adminOnly, loaded, all, user, setAll]);
+    let changed = false;
+    const next = all.map(p => {
+      if ((p as { kind?: string }).kind === 'ooc') return p;
+      let q = p;
+      if (stale(q)) { q = { ...q, visibility: 'member' as const, authorName: q.authorName ?? user.nickname }; changed = true; }
+      // 메모에 적어 둔 「v5 28/7」을 모델·스텝·가이던스 칸으로 옮기고 메모에서는 지운다 (사용자 요청 — 한 번)
+      if ((isAdmin || q.authorId === user.id) && q.memo) {
+        const m = memoGen(q.memo);
+        if (m) {
+          q = { ...q, memo: m.rest, ...(m.ver && !q.ver ? { ver: m.ver } : {}),
+            ...(m.steps != null && q.steps == null ? { steps: m.steps } : {}),
+            ...(m.scale != null && q.scale == null ? { scale: m.scale } : {}) };
+          changed = true;
+        }
+      }
+      return q;
+    });
+    if (changed) setAll(next);
+  }, [adminOnly, loaded, all, user, isAdmin, setAll]);
   const [cat, setCat] = useState<PromptCat>('pose');
   const [sub, setSub] = useState<PromptSub>('m');
   const [q, setQ] = useState('');
