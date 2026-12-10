@@ -50,6 +50,21 @@ function useOocCats(): [string[], (next: string[]) => void] {
   }, []);
   return [cats, (next: string[]) => { setCats(next); setSetting(CATS_KEY, next); }];
 }
+/** 앞뒤를 감싼 *…* 또는 […]를 벗긴다 (겹쳐 있으면 여러 번) */
+function unwrap(t: string): string {
+  let v = t.trim();
+  for (;;) {
+    // 안에 *·[]가 또 있으면(*a* 그리고 *b*) 감싼 게 아니라 따로따로라 건드리지 않는다
+    const m = /^\*+([^*]*)\*+$/.exec(v) ?? /^\[([^[\]]*)\]$/.exec(v);
+    if (!m || m[1].trim() === v) return v;
+    v = m[1].trim();
+  }
+}
+/** 기본 복사 (사용자 요청) — 앞뒤에 *를 붙인다 (이미 붙어 있으면 두 번 붙지 않게) */
+export const oocPlain = (t: string) => { const v = t.trim(); return /^\*[\s\S]*\*$/.test(v) ? v : `*${v}*`; };
+/** 티팟용 복사 (사용자 요청) — 그냥 글만. 전체와 줄마다 앞뒤의 * · []를 벗긴다 */
+export const oocTeapot = (t: string) => unwrap(t).split('\n').map(l => (l.trim() ? unwrap(l) : '')).join('\n');
+
 const EMPTY = { cat: '', title: '', ooc: '', example: '', img: null as string | null, memo: '' };
 
 /** 긴 글은 다섯 줄까지만 — 눌러서 펼친다 */
@@ -170,7 +185,7 @@ export function OocBackup() {
                 </>)}
               </div>
               <div className="pb-block">
-                <div className="pb-lbl"><span>OOC</span><small>{n.ooc.length}자</small><CopyBtn text={fixEncoded(n.ooc)} label="OOC" /></div>
+                <div className="pb-lbl"><span>OOC</span><small>{n.ooc.length}자</small><CopyBtn text={oocPlain(fixEncoded(n.ooc))} label="OOC" caption="복사" /><CopyBtn text={oocTeapot(fixEncoded(n.ooc))} label="티팟용 OOC" caption="티팟용" /></div>
                 <LongText text={fixEncoded(n.ooc)} className="pb-txt oc-txt" />
               </div>
               {hasEx && (

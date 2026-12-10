@@ -3879,3 +3879,4 @@ html[data-scene="night"] .lcs-widget{--lcs-a:#e0444f;--lcs-b:#9b1f3a;--lcs-c:#1f
 
 .pb-only{font-size:10.5px;letter-spacing:0;color:var(--accent);font-weight:600;margin-left:6px}
 .pr-actions:has(> :nth-child(3)) .pr-all{grid-column:1/-1}
+.pb-lbl{flex-wrap:wrap;row-gap:6px}.pb-lbl small{white-space:nowrap}
