@@ -199,6 +199,9 @@ export default function MyPage() {
         {/* 프롬프트 백업 (사용자 요청) — NovelAI 태그를 작태·구도·의상·시나네·영이네로, 나만 보기 */}
         <PromptBackup />
 
+        {/* 관리자만 보는 프롬프트 백업 (사용자 요청) */}
+        {isAdmin && <PromptBackup adminOnly />}
+
         {/* OOC 백업 (사용자 요청) — AI 채팅 OOC와 그 예시 결과, 회원 모두 함께 */}
         <OocBackup />
 
