@@ -13,7 +13,6 @@ import { KInput, KTextarea } from '@/components/ui/Kit';
 import { Lightbox } from '@/components/ui/Lightbox';
 import { useToast } from '@/components/ui/Toast';
 
-const PAGE = 3;   // 처음에 보여 줄 카드 수
 
 export const MYPROMPT_KEY = 'ohome.myprompts.v1';
 /** 다른 곳(프롬프트 읽기)에서 새 프롬프트 창을 채워 여는 신호 */
@@ -42,6 +41,8 @@ export function memoGen(memo: string): { ver?: NaiVer; steps?: number; scale?: n
   rest = rest.replace(/^[\s,·/|-]+|[\s,·/|-]+$/g, '').replace(/\s{2,}/g, ' ');
   return { ver, steps, scale, rest };
 }
+/** 모델·스텝·가이던스 칸이 있는 분류 — 작태만 (사용자 요청) */
+const hasGen = (c: PromptCat) => c === 'pose';
 const toNum = (v: string, int: boolean) => { const n = int ? parseInt(v, 10) : parseFloat(v); return Number.isFinite(n) && n >= 0 ? n : undefined; };
 const SUBS: [PromptSub, string][] = [['m', '남'], ['f', '여']];
 const hasSub = (c: PromptCat) => c === 'sina' || c === 'young';
@@ -210,8 +211,6 @@ export function PromptBackup({ adminOnly = false }: { adminOnly?: boolean } = {}
   const [cat, setCat] = useState<PromptCat>('pose');
   const [sub, setSub] = useState<PromptSub>('m');
   const [q, setQ] = useState('');
-  const [limit, setLimit] = useState(PAGE);
-  useEffect(() => { setLimit(PAGE); }, [cat, sub, q]);   // 탭·찾기를 바꾸면 처음 몇 개만 다시
   const [edit, setEdit] = useState<(typeof EMPTY & { id?: string }) | null>(null);
   const [upBusy, setUpBusy] = useState(false);
   const [view, setView] = useState<string | null>(null);
@@ -273,10 +272,13 @@ export function PromptBackup({ adminOnly = false }: { adminOnly?: boolean } = {}
       cat: edit.cat, ...(hasSub(edit.cat) ? { sub: edit.sub } : {}), title: edit.title.trim() || '제목 없음', prompt: edit.prompt.trim(), negative: edit.negative.trim(),
       memo: edit.memo.trim(), img: edit.img, date: now,
     };
-    if (edit.ver) item.ver = edit.ver;
-    const st = toNum(edit.steps, true), sc = toNum(edit.scale, false);
-    if (st != null) item.steps = st;
-    if (sc != null) item.scale = sc;
+    // 모델·스텝·가이던스는 작태에만 (사용자 요청)
+    if (hasGen(edit.cat)) {
+      if (edit.ver) item.ver = edit.ver;
+      const st = toNum(edit.steps, true), sc = toNum(edit.scale, false);
+      if (st != null) item.steps = st;
+      if (sc != null) item.scale = sc;
+    }
     setAll(edit.id ? all.map(p => (p.id === edit.id ? item : p)) : [item, ...all]);
     setCat(item.cat);
     if (item.sub) setSub(item.sub);
@@ -314,7 +316,8 @@ export function PromptBackup({ adminOnly = false }: { adminOnly?: boolean } = {}
         {shown.length === 0 && (
           <p className="hint pb-empty">{q ? '찾는 프롬프트가 없어요' : `아직 ${CATS.find(c => c[0] === cat)![1]}${hasSub(cat) ? ` ${SUBS.find(x => x[0] === sub)![1]}` : ''} 프롬프트가 없어요 — ＋ 새 프롬프트로 백업해 보세요`}</p>
         )}
-        {shown.slice(0, limit).map(p => (
+        {/* 접지 않고 한 번에 다 (사용자 요청) */}
+        {shown.map(p => (
           // 그림 있는 카드는 세로 미리보기로 한 줄에 셋 (사용자 요청) — 눌러 펼치면 한 줄을 다 쓴다
           <div key={p.id} data-pb-card={p.id} className={`pb-card ${p.img ? 'thumb' : ''} ${p.img && (openIds.has(p.id) || q.trim()) ? 'open' : ''}`}>
             <div className="pb-top">
@@ -329,7 +332,7 @@ export function PromptBackup({ adminOnly = false }: { adminOnly?: boolean } = {}
               {/* 그림이 있으면 그림을 눌러야 태그가 보인다 — 그림이 없으면 바로 */}
               {(!p.img || openIds.has(p.id) || !!q.trim()) && (
                 <div className="pb-texts">
-                  {genBits(p).length > 0 && <div className="pb-gen">{genBits(p).map(g => <i key={g}>{g}</i>)}</div>}
+                  {hasGen(catOf(p)) && genBits(p).length > 0 && <div className="pb-gen">{genBits(p).map(g => <i key={g}>{g}</i>)}</div>}
                   {p.prompt && <PromptBlock label="PROMPT" text={fixEncoded(p.prompt)} />}
                   {p.negative && <PromptBlock label="NEGATIVE" text={fixEncoded(p.negative)} neg />}
                 </div>
@@ -338,14 +341,6 @@ export function PromptBackup({ adminOnly = false }: { adminOnly?: boolean } = {}
             <div className="pb-foot">{p.authorName ? `${p.authorName} · ` : ''}{fmt(p.date)}{p.memo ? ` · 메모: ${p.memo}` : ''}</div>
           </div>
         ))}
-        {/* 많이 쌓여도 마이페이지가 너무 길어지지 않게 — 몇 개씩만 (사용자 요청) */}
-        {shown.length > PAGE && (
-          <div className="pb-pager">
-            {limit < shown.length
-              ? <button type="button" onClick={() => setLimit(l => l + PAGE)}>더 보기 <i>{shown.length - limit}개 더</i></button>
-              : <button type="button" onClick={() => setLimit(PAGE)}>접기 ▲</button>}
-          </div>
-        )}
       </div>
 
       {/* 새로 / 고치기 */}
@@ -365,8 +360,8 @@ export function PromptBackup({ adminOnly = false }: { adminOnly?: boolean } = {}
               </div>
             )}
             <KInput value={edit.title} onChange={e => setEdit({ ...edit, title: e.target.value })} placeholder="제목 (예: 앉아서 턱 괴기)" maxLength={60} />
-            {/* 생성 설정 (사용자 요청) — 모델 · 스텝 · 가이던스. 비워 둬도 된다 */}
-            <div className="pb-genrow">
+            {/* 생성 설정 (사용자 요청) — 모델 · 스텝 · 가이던스. 작태에만, 비워 둬도 된다 */}
+            {hasGen(edit.cat) && <div className="pb-genrow">
               <div className="mini-seg" role="group" aria-label="모델">
                 {VERS.map(([k, l]) => <button key={k} type="button" className={edit.ver === k ? 'on' : ''}
                   onClick={() => setEdit({ ...edit, ver: edit.ver === k ? '' : k })}>{l}</button>)}
@@ -375,7 +370,7 @@ export function PromptBackup({ adminOnly = false }: { adminOnly?: boolean } = {}
                 onChange={e => setEdit({ ...edit, steps: e.target.value })} placeholder="28" /></label>
               <label>가이던스<KInput type="number" inputMode="decimal" min={0} max={20} step={0.1} value={edit.scale}
                 onChange={e => setEdit({ ...edit, scale: e.target.value })} placeholder="5" /></label>
-            </div>
+            </div>}
             <label className="pb-flabel">PROMPT</label>
             <KTextarea value={edit.prompt} onChange={e => setEdit({ ...edit, prompt: fixEncoded(e.target.value) })} spellCheck={false}
               placeholder="1boy, sitting, chin rest, looking at viewer, ..." style={{ minHeight: 90, fontFamily: 'ui-monospace, Menlo, Consolas, monospace', fontSize: 12.5 }} />
