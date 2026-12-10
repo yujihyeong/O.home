@@ -14,6 +14,7 @@ export interface PromptInfo {
   chars: NaiChar[];
   chips: string[];           // 크기 · steps · CFG · 샘플러 · seed
   removed: string[];         // 지운 겹치는 태그
+  gen: { ver?: 'v4.5' | 'v5'; steps?: number; scale?: number };   // 백업에 담을 때 같이 (모델 · 스텝 · 가이던스)
 }
 
 const u32be = (b: Uint8Array, i: number) => ((b[i] << 24) >>> 0) + (b[i + 1] << 16) + (b[i + 2] << 8) + b[i + 3];
@@ -173,8 +174,12 @@ function fromNai(t: Record<string, string>): PromptInfo | null {
     c.sampler ? (SAMPLER[c.sampler] ?? c.sampler) : '',
     c.seed != null ? `seed ${c.seed}` : '',
   ].filter(Boolean);
-  return { source: ver ? `NovelAI · V${ver}` : 'NovelAI', base, negative, chars, chips, removed };
+  const gv = ver === '4.5' ? 'v4.5' as const : ver?.startsWith('5') ? 'v5' as const : undefined;
+  return { source: ver ? `NovelAI · V${ver}` : 'NovelAI', base, negative, chars, chips, removed,
+    gen: { ver: gv, steps: c.steps, scale: c.scale } };
 }
+
+const toN = (v?: string) => { const n = v ? parseFloat(v) : NaN; return Number.isFinite(n) ? n : undefined; };
 
 /** A1111 WebUI "parameters" — 프롬프트 / Negative prompt: … / Steps: … */
 function fromA1111(p: string): PromptInfo {
@@ -189,6 +194,7 @@ function fromA1111(p: string): PromptInfo {
     source: 'Stable Diffusion', base: a.text, negative: b.text, chars: [],
     chips: [get('Size'), get('Steps') && `${get('Steps')} steps`, get('CFG scale') && `CFG ${get('CFG scale')}`, get('Sampler'), get('Seed') && `seed ${get('Seed')}`].filter(Boolean) as string[],
     removed: [...a.removed, ...b.removed],
+    gen: { steps: toN(get('Steps')), scale: toN(get('CFG scale')) },
   };
 }
 
