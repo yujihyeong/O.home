@@ -6,9 +6,11 @@ import React, { useEffect, useRef, useState } from 'react';
 import { readPromptInfo, promptInfoText, type PromptInfo } from '@/lib/naiMeta';
 import { CopyBtn, PromptBlock, PB_PREFILL_EVT } from '@/components/ui/PromptBackup';
 import { useToast } from '@/components/ui/Toast';
+import { useAuth } from '@/lib/auth';
 
 export function PromptReader() {
   const toast = useToast();
+  const { isAdmin } = useAuth();
   const [info, setInfo] = useState<PromptInfo | null>(null);
   const [file, setFile] = useState<File | null>(null);
   const [url, setUrl] = useState<string | null>(null);
@@ -33,11 +35,11 @@ export function PromptReader() {
   };
 
   // 지금 보고 있는 탭만 담는다 (사용자 요청) — 베이스 탭이면 베이스·네거티브, 캐릭터 탭이면 그 캐릭터의 긍정·부정
-  const toBackup = () => {
+  const toBackup = (adminOnly = false) => {
     if (!info) return;
     const c = tab > 0 ? info.chars[tab - 1] : null;
     window.dispatchEvent(new CustomEvent(PB_PREFILL_EVT, {
-      detail: { prompt: c ? c.pos : info.base, negative: c ? c.neg : info.negative, file: file ?? undefined },
+      detail: { prompt: c ? c.pos : info.base, negative: c ? c.neg : info.negative, file: file ?? undefined, adminOnly },
     }));
   };
 
@@ -106,7 +108,8 @@ export function PromptReader() {
           </div>
         )}
         <div className="pr-actions">
-          <button type="button" className="btn btn-ghost" onClick={toBackup}>{tab > 0 ? `캐릭터 ${tab}` : '베이스'} 백업에 담기</button>
+          <button type="button" className="btn btn-ghost" onClick={() => toBackup()}>{tab > 0 ? `캐릭터 ${tab}` : '베이스'} 백업에 담기</button>
+          {isAdmin && <button type="button" className="btn btn-ghost" onClick={() => toBackup(true)}>🔒 관리자 백업에</button>}
           <span className="pr-all"><CopyBtn text={promptInfoText(info)} label="프롬프트 전부" caption="전부 복사" /></span>
         </div>
       </>)}

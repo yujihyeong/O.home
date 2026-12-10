@@ -41,6 +41,7 @@ export interface MyPrompt {
   memo: string;
   img: string | null;     // 예시 그림 (blob id 또는 주소)
   date: string;           // 마지막으로 고친 때 ISO
+  adminOnly?: boolean;    // 관리자 전용 백업 (사용자 요청) — 서버엔 private로 저장돼 관리자만 받는다
 }
 
 /** 주소용으로 바뀐 글(%20 · %3A …)을 되돌린다 — NovelAI 등에서 복사하면 이렇게 붙을 때가 있다 (사용자 제보).
@@ -144,24 +145,27 @@ function Thumb({ src, open, onToggle, onZoom }: { src: string; open: boolean; on
 export const fmt = (iso: string) => { const d = new Date(iso); return `${d.getFullYear()}.${String(d.getMonth() + 1).padStart(2, '0')}.${String(d.getDate()).padStart(2, '0')}`; };
 const EMPTY = { cat: 'pose' as PromptCat, sub: 'm' as PromptSub, title: '', prompt: '', negative: '', memo: '', img: null as string | null };
 
-export function PromptBackup() {
+/** adminOnly — 관리자만 보는 백업칸 (사용자 요청). 같은 표에 private(올린 관리자·관리자만 읽음)로 저장한다 */
+export function PromptBackup({ adminOnly = false }: { adminOnly?: boolean } = {}) {
   const { user, isAdmin } = useAuth();
   const toast = useToast();
   const [all, setAll, loaded] = useLocalList<MyPrompt>(MYPROMPT_KEY, []);
   // 모두 같은 목록 — 최근에 고친 것이 위로
   // 같은 표에 OOC 백업(kind 'ooc')도 들어 있다 — 여기선 프롬프트만
-  const mine = useMemo(() => all.filter(p => (p as { kind?: string }).kind !== 'ooc')
-    .sort((a, b) => (a.date < b.date ? 1 : a.date > b.date ? -1 : 0)), [all]);
+  const mine = useMemo(() => all.filter(p => (p as { kind?: string }).kind !== 'ooc' && !!p.adminOnly === adminOnly)
+    .sort((a, b) => (a.date < b.date ? 1 : a.date > b.date ? -1 : 0)), [all, adminOnly]);
   const canEdit = (p: MyPrompt) => isAdmin || p.authorId === user?.id;
   // 나만 보기로 저장했던 내 것은 함께 보이게 바꿔 둔다 (한 번)
   const fixed = useRef(false);
   useEffect(() => {
-    if (!loaded || fixed.current || !user) return;
+    if (adminOnly || !loaded || fixed.current || !user) return;
     fixed.current = true;
-    if (all.some(p => p.authorId === user.id && p.visibility !== 'member')) {   // OOC는 늘 member라 걸리지 않는다
-      setAll(all.map(p => (p.authorId === user.id && p.visibility !== 'member' ? { ...p, visibility: 'member' as const, authorName: p.authorName ?? user.nickname } : p)));
+    // 관리자 전용 백업은 건드리지 않는다
+    const stale = (p: MyPrompt) => p.authorId === user.id && p.visibility !== 'member' && !p.adminOnly;
+    if (all.some(stale)) {   // OOC는 늘 member라 걸리지 않는다
+      setAll(all.map(p => (stale(p) ? { ...p, visibility: 'member' as const, authorName: p.authorName ?? user.nickname } : p)));
     }
-  }, [loaded, all, user, setAll]);
+  }, [adminOnly, loaded, all, user, setAll]);
   const [cat, setCat] = useState<PromptCat>('pose');
   const [sub, setSub] = useState<PromptSub>('m');
   const [q, setQ] = useState('');
@@ -178,7 +182,8 @@ export function PromptBackup() {
   // 「프롬프트 읽기」에서 꺼낸 것을 그대로 새 프롬프트로 (사용자 요청) — 그림도 함께(메타데이터는 지워서 올린다)
   useEffect(() => {
     const h = (e: Event) => {
-      const d = (e as CustomEvent<{ prompt: string; negative: string; file?: File }>).detail;
+      const d = (e as CustomEvent<{ prompt: string; negative: string; file?: File; adminOnly?: boolean }>).detail;
+      if (!!d.adminOnly !== adminOnly) return;   // 담을 칸이 정해져 있다
       setEdit({ ...EMPTY, cat, sub, prompt: d.prompt, negative: d.negative });
       if (d.file) {
         setUpBusy(true);
@@ -190,7 +195,7 @@ export function PromptBackup() {
     };
     window.addEventListener(PB_PREFILL_EVT, h);
     return () => window.removeEventListener(PB_PREFILL_EVT, h);
-  }, [cat, sub, toast]);
+  }, [cat, sub, toast, adminOnly]);
 
   const count = (c: PromptCat) => mine.filter(p => catOf(p) === c).length;
   const subCount = (x: PromptSub) => mine.filter(p => catOf(p) === cat && subOf(p) === x).length;
@@ -216,7 +221,8 @@ export function PromptBackup() {
     const prev = edit.id ? all.find(p => p.id === edit.id) : undefined;
     const item: MyPrompt = {
       // 관리자가 남의 것을 고쳐도 올린 사람은 그대로
-      id: edit.id ?? newId(), authorId: prev?.authorId ?? user.id, authorName: prev?.authorName ?? user.nickname, visibility: 'member',
+      id: edit.id ?? newId(), authorId: prev?.authorId ?? user.id, authorName: prev?.authorName ?? user.nickname, visibility: adminOnly ? 'private' : 'member',
+      ...(adminOnly ? { adminOnly: true } : {}),
       cat: edit.cat, ...(hasSub(edit.cat) ? { sub: edit.sub } : {}), title: edit.title.trim() || '제목 없음', prompt: edit.prompt.trim(), negative: edit.negative.trim(),
       memo: edit.memo.trim(), img: edit.img, date: now,
     };
@@ -230,7 +236,7 @@ export function PromptBackup() {
   return (
     <div className="panel" style={{ padding: 24 }}>
       <div className="pb-head">
-        <h4>PROMPT BACKUP</h4>
+        <h4>{adminOnly ? <>ADMIN PROMPT BACKUP <small className="pb-only">🔒 관리자만 보여요</small></> : 'PROMPT BACKUP'}</h4>
         <button type="button" className="btn btn-dark pb-add" onClick={() => setEdit({ ...EMPTY, cat, sub })}>＋ 새 프롬프트</button>
       </div>
       <div className="pb-tabs tight" role="tablist">
