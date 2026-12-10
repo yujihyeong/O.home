@@ -3880,3 +3880,41 @@ html[data-scene="night"] .lcs-widget{--lcs-a:#e0444f;--lcs-b:#9b1f3a;--lcs-c:#1f
 .pb-only{font-size:10.5px;letter-spacing:0;color:var(--accent);font-weight:600;margin-left:6px}
 .pr-actions:has(> :nth-child(3)) .pr-all{grid-column:1/-1}
 .pb-lbl{flex-wrap:wrap;row-gap:6px}.pb-lbl small{white-space:nowrap}
+
+/* 마이페이지 C안 — 도구 바로가기 + 백업 한 칸 */
+.mp-wrap{max-width:760px;margin:0 auto;display:grid;gap:14px}
+.mp-me{display:flex;align-items:center;gap:12px;padding:4px 2px}
+.mp-av{width:46px;height:46px;border-radius:50%;overflow:hidden;flex:none;border:1px solid var(--line)}
+.mp-av img{width:100%;height:100%;object-fit:cover;display:block}
+.mp-me-t{flex:1;min-width:0}
+.mp-me-t b{display:block;font-size:calc(15px*var(--fs,1))}
+.mp-me-t small{display:block;font-size:calc(11.5px*var(--fs,1));color:var(--faint);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.mp-edit{border:1px solid var(--line);background:var(--panel);color:var(--sub);border-radius:99px;padding:7px 14px;font:600 calc(12px*var(--fs,1)) var(--sans);cursor:var(--cur-pointer,pointer)}
+.mp-edit.on,.mp-edit:hover{color:var(--accent);border-color:currentColor}
+.mp-grp{font-size:calc(11px*var(--fs,1));letter-spacing:.14em;color:var(--sub);font-weight:700;margin:6px 2px -4px}
+.mp-tools{display:grid;grid-template-columns:repeat(6,1fr);gap:10px}
+.mp-tool-btn{background:var(--panel);border:1px solid transparent;border-radius:var(--radius,16px);box-shadow:var(--sh-sm,0 4px 14px rgba(0,0,0,.06));padding:14px 4px 12px;display:flex;flex-direction:column;align-items:center;gap:8px;cursor:var(--cur-pointer,pointer);color:var(--ink);font-family:inherit;transition:transform .15s,border-color .15s}
+.mp-tool-btn:hover{transform:translateY(-2px);border-color:color-mix(in srgb,var(--accent) 40%,transparent)}
+.mp-tool-btn i{width:44px;height:44px;border-radius:14px;display:grid;place-items:center;background:color-mix(in srgb,var(--sub) 12%,transparent)}
+.mp-tool-btn svg{width:22px;height:22px;fill:none;stroke:var(--sub);stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
+.mp-tool-btn b{font-size:calc(12.5px*var(--fs,1));font-weight:700;word-break:keep-all;text-align:center;line-height:1.3}
+.mp-bk{padding:20px 22px 22px}
+.mp-bk-head{display:flex;align-items:center;gap:12px;margin-bottom:14px;flex-wrap:wrap}
+.mp-bk-head h4{font-size:11.5px;letter-spacing:.12em;color:var(--faint);margin:0}
+.mp-seg{display:flex;gap:3px;padding:3px;border-radius:12px;background:color-mix(in srgb,var(--ink) 5%,transparent);flex:1;max-width:420px}
+.mp-seg button{flex:1;border:0;background:transparent;border-radius:9px;padding:7px 8px;font:600 calc(12.5px*var(--fs,1)) var(--sans);color:var(--sub);cursor:var(--cur-pointer,pointer);white-space:nowrap}
+.mp-seg button.on{background:var(--btn-dark,var(--ink));color:var(--btn-dark-fg,#fff)}
+.mp-seg button i{font-style:normal;font-size:.82em;opacity:.7;margin-left:4px}
+.mp-bk-body[hidden]{display:none}
+/* 백업·도구 안의 원래 칸은 테두리 없이 (한 칸 안에 들어가니까) */
+.mp-bk-body>.panel,.mp-tool>.panel{padding:0!important;box-shadow:none;background:transparent;border-radius:0;overflow:visible}
+.mp-bk-body .pb-head h4{visibility:hidden}
+.mp-tool>.panel>h4:first-child{display:none}
+@media (max-width:640px){.mp-tools{grid-template-columns:repeat(3,1fr);gap:8px}.mp-tool-btn{padding:12px 4px 10px}.mp-tool-btn i{width:38px;height:38px}.mp-bk{padding:16px 14px 18px}.mp-seg{max-width:none}}
+@media (min-width:641px){
+  .mp-bk{position:relative}
+  .mp-seg{max-width:360px}
+  /* 「＋ 새 …」 버튼은 탭 줄 오른쪽으로 */
+  .mp-bk-body .pb-head{position:absolute;top:16px;right:22px;margin:0}
+  .mp-bk-body .pb-head h4{display:none}
+}
