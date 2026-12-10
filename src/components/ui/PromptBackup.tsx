@@ -216,7 +216,12 @@ export function PromptBackup({ adminOnly = false }: { adminOnly?: boolean } = {}
   const [upBusy, setUpBusy] = useState(false);
   const [view, setView] = useState<string | null>(null);
   const [openIds, setOpenIds] = useState<Set<string>>(new Set());   // 그림을 눌러 태그를 펼친 카드
-  const toggleOpen = (id: string) => setOpenIds(s0 => { const n = new Set(s0); if (n.has(id)) n.delete(id); else n.add(id); return n; });
+  // 한 번에 하나만 펼친다 (사용자 요청) — 다른 걸 누르면 먼저 펼친 건 접힌다.
+  // 위 카드가 접히며 자리가 당겨지므로, 펼친 카드가 화면에 들어오게 살짝 맞춘다
+  const toggleOpen = (id: string) => {
+    setOpenIds(s0 => (s0.has(id) ? new Set() : new Set([id])));
+    requestAnimationFrame(() => document.querySelector(`[data-pb-card="${id}"]`)?.scrollIntoView({ block: 'nearest', behavior: 'smooth' }));
+  };
   const [del, setDel] = useState<MyPrompt | null>(null);
   const picRef = useRef<HTMLInputElement>(null);
 
@@ -311,7 +316,7 @@ export function PromptBackup({ adminOnly = false }: { adminOnly?: boolean } = {}
         )}
         {shown.slice(0, limit).map(p => (
           // 그림 있는 카드는 세로 미리보기로 한 줄에 셋 (사용자 요청) — 눌러 펼치면 한 줄을 다 쓴다
-          <div key={p.id} className={`pb-card ${p.img ? 'thumb' : ''} ${p.img && (openIds.has(p.id) || q.trim()) ? 'open' : ''}`}>
+          <div key={p.id} data-pb-card={p.id} className={`pb-card ${p.img ? 'thumb' : ''} ${p.img && (openIds.has(p.id) || q.trim()) ? 'open' : ''}`}>
             <div className="pb-top">
               <b>{p.title}</b>
               {canEdit(p) && (<>
