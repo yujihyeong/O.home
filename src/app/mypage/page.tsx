@@ -21,10 +21,31 @@ import { PageTitle, EditableDesc } from '@/components/ui/PageText';
 import { PushSettings } from '@/components/shell/PushSettings';
 import { FreeExcerpt } from '@/components/ui/FreeExcerpt';
 import { MetaStrip } from '@/components/ui/MetaStrip';
-import { PromptBackup } from '@/components/ui/PromptBackup';
+import { PromptBackup, MYPROMPT_KEY, PB_PREFILL_EVT } from '@/components/ui/PromptBackup';
 import { PromptReader } from '@/components/ui/PromptReader';
 import { TextReader } from '@/components/ui/TextReader';
 import { OocBackup } from '@/components/ui/OocBackup';
+
+/* ---------- 마이페이지 C안 (사용자 확정) — 위에 도구 바로가기 한 줄 · 그 밑에 백업 한 칸 · 내 정보는 「정보 수정」 안으로 ---------- */
+type ToolId = 'excerpt' | 'reader' | 'ocr' | 'meta';
+const ICON: Record<string, React.ReactNode> = {
+  excerpt: <><path d="M6 4h9l3 3v13H6z" /><path d="M9 11h6M9 15h4" /></>,
+  reader: <><rect x="4" y="4" width="16" height="16" rx="3" /><path d="M8 15l3-3 2 2 3-4" /></>,
+  ocr: <path d="M5 6h14M12 6v12M8 18h8" />,
+  meta: <path d="M5 7h14M10 11v6M14 11v6M7 7l1 12h8l1-12M9 7V4h6v3" />,
+  html: <path d="M8 8l-4 4 4 4M16 8l4 4-4 4M13 6l-2 12" />,
+  collage: <><rect x="4" y="4" width="7" height="9" rx="1.5" /><rect x="13" y="4" width="7" height="6" rx="1.5" /><rect x="4" y="15" width="7" height="5" rx="1.5" /><rect x="13" y="12" width="7" height="8" rx="1.5" /></>,
+};
+const TOOLS: { id: ToolId | 'html' | 'collage'; name: string; desc: string; href?: string }[] = [
+  { id: 'excerpt', name: '발췌기', desc: '문장을 카드 이미지로 · 로그 정리' },
+  { id: 'reader', name: '프롬프트 읽기', desc: '생성 그림 속 프롬프트를 꺼내 복사 · 백업에 담기' },
+  { id: 'ocr', name: '글자 읽기', desc: '글이 적힌 그림을 복사할 글로' },
+  { id: 'meta', name: '메타데이터', desc: '사진 속 위치·기기·생성 정보 지우기 — 여러 장 한꺼번에' },
+  { id: 'html', name: 'HTML 편집기', desc: '', href: '/mypage/html' },
+  { id: 'collage', name: '사진 콜라주', desc: '', href: '/mypage/collage' },
+];
+type BackupTab = 'prompt' | 'admin' | 'ooc';
+const BK_KEY = 'ohome.mypage.bk';
 
 export default function MyPage() {
   const router = useRouter();
@@ -36,6 +57,25 @@ export default function MyPage() {
   // 댓글은 글과 따로 저장된다 (v2.0)
   const [cmtRows] = useLocalList<CommentRow>(COMMENT_KEY, COMMENT_SEED);
   const { boards } = useBoards();
+  // 백업 개수 (탭에 표시) — 같은 표에 프롬프트 · 관리자 전용 · OOC가 같이 들어 있다
+  const [bkRows] = useLocalList<{ id: string; kind?: string; adminOnly?: boolean }>(MYPROMPT_KEY, []);
+  const [meOpen, setMeOpen] = useState(false);
+  const [tool, setTool] = useState<ToolId | null>(null);
+  const [bk, setBkS] = useState<BackupTab>('prompt');
+  const setBk = (t: BackupTab) => { setBkS(t); try { localStorage.setItem(BK_KEY, t); } catch { /* 무시 */ } };
+  useEffect(() => {
+    try { const v = localStorage.getItem(BK_KEY); if (v === 'prompt' || v === 'admin' || v === 'ooc') setBkS(v); } catch { /* 무시 */ }
+  }, []);
+  // 프롬프트 읽기에서 「백업에 담기」 — 도구 창을 닫고 담을 백업 탭으로
+  useEffect(() => {
+    const h = (e: Event) => {
+      const d = (e as CustomEvent<{ adminOnly?: boolean }>).detail;
+      setTool(null);
+      setBkS(d?.adminOnly ? 'admin' : 'prompt');
+    };
+    window.addEventListener(PB_PREFILL_EVT, h);
+    return () => window.removeEventListener(PB_PREFILL_EVT, h);
+  }, []);
 
   const [nick, setNick] = useState('');
   const [nickInit, setNickInit] = useState(false);
@@ -125,10 +165,23 @@ export default function MyPage() {
     <section className="page">
       <div className="page-head">
         <PageTitle>MY PAGE</PageTitle>
-        <EditableDesc k="mypage-desc" def="내 정보 수정" />
+        <EditableDesc k="mypage-desc" def="내 정보 · 도구 · 백업" />
       </div>
 
-      <div style={{ maxWidth: 620, margin: '0 auto', display: 'grid', gap: 14 }}>
+      <div className="mp-wrap">
+        {/* 내 정보 한 줄 — 프로필·비밀번호·알림은 「정보 수정」을 눌러야 펼쳐진다 */}
+        <div className="mp-me">
+          <div className="mp-av" style={!avatarSrc ? { background: user.avatarColor ?? 'linear-gradient(135deg,#8b9a7a,#5d6b4c)' } : undefined}>
+            {/* eslint-disable-next-line @next/next/no-img-element */}
+            {avatarSrc && <img src={avatarSrc} alt="" />}
+          </div>
+          <div className="mp-me-t"><b>{user.nickname}</b><small>{user.id}</small></div>
+          <button type="button" className={`mp-edit ${meOpen ? 'on' : ''}`} onClick={() => setMeOpen(v => !v)} aria-expanded={meOpen}>
+            정보 수정 {meOpen ? '▴' : '›'}
+          </button>
+        </div>
+
+        {meOpen && (<>
         {/* 기본 정보 */}
         <div className="panel" style={{ padding: 24 }}>
           <h4 style={{ fontSize: 11.5, letterSpacing: '.12em', color: 'var(--faint)', marginBottom: 16 }}>PROFILE</h4>
@@ -186,44 +239,35 @@ export default function MyPage() {
 
         {/* 웹푸시 알림 받기 (자놀 이식) — PC·모바일 체크, 처음에는 둘 다 해제 */}
         <PushSettings />
+        </>)}
 
-        {/* 직접 쓰는 발췌기 — 관리자·일반 회원 모두 (사용자 요청) */}
-        <FreeExcerpt />
-
-        {/* 프롬프트 읽기 (사용자 요청) — 생성 그림 속 프롬프트를 꺼내 복사 · 백업에 담기 */}
-        <PromptReader />
-
-        {/* 글자 읽기 (사용자 요청) — 글이 적힌 그림을 글자로 바꿔 복사 */}
-        <TextReader />
-
-        {/* 프롬프트 백업 (사용자 요청) — NovelAI 태그를 작태·구도·의상·시나네·영이네로, 나만 보기 */}
-        <PromptBackup />
-
-        {/* 관리자만 보는 프롬프트 백업 (사용자 요청) */}
-        {isAdmin && <PromptBackup adminOnly />}
-
-        {/* OOC 백업 (사용자 요청) — AI 채팅 OOC와 그 예시 결과, 회원 모두 함께 */}
-        <OocBackup />
-
-        {/* 메타데이터 지우기 (사용자 요청) — 여러 장 한꺼번에, 브라우저 안에서만 */}
-        <MetaStrip />
-
-        {/* HTML 편집기 (사용자 요청) — 따로 넓은 화면에서 */}
-        <div className="panel" style={{ padding: 24 }}>
-          <h4 style={{ fontSize: 11.5, letterSpacing: '.12em', color: 'var(--faint)', marginBottom: 10 }}>HTML 편집기</h4>
-          <div style={{ display: 'flex', alignItems: 'center', gap: 12, flexWrap: 'wrap' }}>
-            <p className="hint" style={{ margin: 0, flex: '1 1 260px' }}>HTML을 붙여 넣거나 파일을 열어 미리보기 · 글자·그림을 눌러 고치고 고화질 이미지로 저장해요</p>
-            <button className="btn btn-dark" onClick={() => router.push('/mypage/html')}>편집기 열기</button>
-          </div>
+        {/* 자주 쓰는 도구 — 누르면 창으로 연다 (HTML·콜라주는 넓은 화면이 따로 있다) */}
+        <div className="mp-grp">자주 쓰는 도구</div>
+        <div className="mp-tools">
+          {TOOLS.map(t => (
+            <button key={t.id} type="button" className="mp-tool-btn"
+              onClick={() => (t.href ? router.push(t.href) : setTool(t.id as ToolId))}>
+              <i><svg viewBox="0 0 24 24" aria-hidden>{ICON[t.id]}</svg></i>
+              <b>{t.name}</b>
+            </button>
+          ))}
         </div>
 
-        {/* 사진 콜라주 (사용자 요청) — 따로 넓은 화면에서 */}
-        <div className="panel" style={{ padding: 24 }}>
-          <h4 style={{ fontSize: 11.5, letterSpacing: '.12em', color: 'var(--faint)', marginBottom: 10 }}>사진 콜라주</h4>
-          <div style={{ display: 'flex', alignItems: 'center', gap: 12, flexWrap: 'wrap' }}>
-            <p className="hint" style={{ margin: 0, flex: '1 1 260px' }}>좋아하는 사진 여러 장을 한 장으로 붙여 고화질로 저장해요</p>
-            <button className="btn btn-dark" onClick={() => router.push('/mypage/collage')}>콜라주 만들기</button>
+        {/* 백업 한 칸 — 프롬프트 · 관리자 전용 · OOC. 안 보는 탭도 붙여 둔다(프롬프트 읽기에서 담기가 바로 되게) */}
+        <div className="panel mp-bk">
+          <div className="mp-bk-head">
+            <h4>BACKUP</h4>
+            <div className="mp-seg" role="tablist">
+              {([['prompt', '프롬프트'], ...(isAdmin ? [['admin', '관리자 🔒']] : []), ['ooc', 'OOC']] as [BackupTab, string][]).map(([k, l]) => (
+                <button key={k} type="button" role="tab" aria-selected={bk === k} className={bk === k ? 'on' : ''} onClick={() => setBk(k)}>
+                  {l}<i>{bkRows.filter(r => (k === 'ooc' ? r.kind === 'ooc' : r.kind !== 'ooc' && !!r.adminOnly === (k === 'admin'))).length}</i>
+                </button>
+              ))}
+            </div>
           </div>
+          <div className="mp-bk-body" hidden={bk !== 'prompt'}><PromptBackup /></div>
+          {isAdmin && <div className="mp-bk-body" hidden={bk !== 'admin'}><PromptBackup adminOnly /></div>}
+          <div className="mp-bk-body" hidden={bk !== 'ooc'}><OocBackup /></div>
         </div>
 
         {/* 내가 쓴 글/댓글 — 일반 회원만 */}
@@ -250,6 +294,20 @@ export default function MyPage() {
           </div>
         )}
       </div>
+
+      {/* 도구 창 */}
+      <Modal open={!!tool} onClose={() => setTool(null)} title={TOOLS.find(t => t.id === tool)?.name}
+        desc={TOOLS.find(t => t.id === tool)?.desc}>
+        <div className="mp-tool">
+          {tool === 'excerpt' && <FreeExcerpt />}
+          {tool === 'reader' && <PromptReader />}
+          {tool === 'ocr' && <TextReader />}
+          {tool === 'meta' && <MetaStrip />}
+        </div>
+        <div className="form-actions" style={{ marginTop: 8 }}>
+          <button className="btn btn-ghost" onClick={() => setTool(null)}>CLOSE</button>
+        </div>
+      </Modal>
 
       {/* 프로필 이미지 선택 (v1.9) — 단색 또는 이미지 업로드(드래그앤드롭 포함) */}
       <Modal open={avOpen} onClose={() => setAvOpen(false)} small title="프로필 이미지"
