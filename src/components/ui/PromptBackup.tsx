@@ -227,9 +227,11 @@ export function PromptBackup({ adminOnly = false }: { adminOnly?: boolean } = {}
   // 「프롬프트 읽기」에서 꺼낸 것을 그대로 새 프롬프트로 (사용자 요청) — 그림도 함께(메타데이터는 지워서 올린다)
   useEffect(() => {
     const h = (e: Event) => {
-      const d = (e as CustomEvent<{ prompt: string; negative: string; file?: File; adminOnly?: boolean; ver?: NaiVer; steps?: number; scale?: number }>).detail;
+      const d = (e as CustomEvent<{ prompt: string; negative: string; cat?: PromptCat; file?: File; adminOnly?: boolean; ver?: NaiVer; steps?: number; scale?: number }>).detail;
       if (!!d.adminOnly !== adminOnly) return;   // 담을 칸이 정해져 있다
-      setEdit({ ...EMPTY, cat, sub, prompt: d.prompt, negative: d.negative,
+      const c = d.cat ?? cat;
+      if (c !== cat) setCat(c);
+      setEdit({ ...EMPTY, cat: c, sub, prompt: d.prompt, negative: d.negative,
         ver: d.ver ?? '', steps: d.steps != null ? String(d.steps) : '', scale: d.scale != null ? String(d.scale) : '' });
       if (d.file) {
         setUpBusy(true);
