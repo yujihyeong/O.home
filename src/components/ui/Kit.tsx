@@ -90,8 +90,15 @@ export function KTextarea(props: React.TextareaHTMLAttributes<HTMLTextAreaElemen
   const fit = () => {
     const el = ref.current;
     if (!el) return;
+    // 높이를 잠깐 auto로 접는 순간 페이지가 짧아져 화면이 위로 튀던 것 (사용자 제보) —
+    // 접기 전 스크롤 위치(창 + 스크롤되는 부모들)를 적어 두었다가 그대로 되돌린다
+    const saved: [HTMLElement, number][] = [];
+    for (let p = el.parentElement; p; p = p.parentElement) if (p.scrollHeight > p.clientHeight) saved.push([p, p.scrollTop]);
+    const wy = window.scrollY;
     el.style.height = 'auto';
     el.style.height = `${el.scrollHeight}px`;
+    for (const [p, t] of saved) if (p.scrollTop !== t) p.scrollTop = t;
+    if (window.scrollY !== wy) window.scrollTo(window.scrollX, wy);
   };
   useEffect(fit, [props.value]);
   return (
