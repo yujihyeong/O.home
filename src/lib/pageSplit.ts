@@ -34,9 +34,10 @@ export function maxPages(paras: string[]): number {
   return paras.reduce((n, t) => n + (isQuote(t) || isBreak(t) ? 1 : Math.max(1, sentences(t).length)), 0);
 }
 
-export function splitPages(paras: string[], want: number): Seg[][] {
-  // 1) 끊을 수 있는 가장 작은 덩이 — 문장 (대사·구분선 문단은 통째로)
-  interface Unit { p: number; from: number; to: number; len: number; first: boolean; last: boolean }
+export interface Unit { p: number; from: number; to: number; len: number; first: boolean; last: boolean }
+
+/** 끊을 수 있는 가장 작은 덩이 — 문장 (대사·구분선 문단은 통째로) */
+export function splitUnits(paras: string[]): Unit[] {
   const units: Unit[] = [];
   paras.forEach((t, p) => {
     const ss: [number, number][] = isQuote(t) || isBreak(t) ? [[0, t.length]] : sentences(t);
@@ -47,6 +48,11 @@ export function splitPages(paras: string[], want: number): Seg[][] {
       len: (to - from) + (k === 0 ? 14 : 0),
     }));
   });
+  return units;
+}
+
+export function splitPages(paras: string[], want: number): Seg[][] {
+  const units = splitUnits(paras);
   const m = units.length;
   const n = Math.max(1, Math.min(want, m));
   const total = units.reduce((s, u) => s + u.len, 0);
@@ -90,8 +96,12 @@ export function splitPages(paras: string[], want: number): Seg[][] {
   }
   const cuts: number[] = [m];
   for (let k = n, j = m; k > 0; k--) { j = from[k][j]; cuts.unshift(j); }
+  return pagesFromCuts(paras, units, cuts);
+}
 
-  // 4) 덩이를 장으로 — 같은 문단의 이어진 문장은 한 조각으로 합친다
+/** 끊는 자리(덩이 번호, 0과 끝 포함)로 장을 만든다 — 같은 문단의 이어진 문장은 한 조각으로 합친다 */
+export function pagesFromCuts(paras: string[], units: Unit[], cuts: number[]): Seg[][] {
+  const n = cuts.length - 1;
   const pages: Seg[][] = [];
   for (let k = 0; k < n; k++) {
     const segs: Seg[] = [];

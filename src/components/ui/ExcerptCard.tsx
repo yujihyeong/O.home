@@ -13,7 +13,10 @@ import { ColorField } from '@/components/ui/ColorField';
 import { useToast } from '@/components/ui/Toast';
 import { stripImageMeta } from '@/lib/imageMeta';
 import { gaussBlur } from '@/lib/blur';
-import { splitPages, maxPages } from '@/lib/pageSplit';
+import { splitPages, maxPages, Seg } from '@/lib/pageSplit';
+import { aiSplitPages } from '@/lib/aiPageSplit';
+import { useAuth } from '@/lib/auth';
+import { activeAi, AI_PROVIDERS, useAiConf } from '@/lib/aiKey';
 import { mdToRuns, hasMd } from '@/lib/mdRuns';
 
 export const EXCERPT_BGS = [1, 2, 3, 4, 5, 6, 7, 8].map(n => ({
@@ -1129,13 +1132,39 @@ export function ExcerptCard({ paras: plain, source, fileName, title = '' }: { pa
   const [pageAt, setPageAt] = useState(0);
   const texts = useMemo(() => paras.map(p => p.map(r => r.t).join('')), [paras]);
   const pageMax = useMemo(() => maxPages(texts), [texts]);
+  /* AI로 나누기 (사용자 요청) — 내 AI 키가 있으면 AI가 맥락을 읽고 끊을 자리를 고른다 */
+  const { user } = useAuth();
+  const [aiConf] = useAiConf(user?.id ?? '');
+  const ai = activeAi(aiConf);
+  const aiName = ai ? AI_PROVIDERS.find(x => x.id === ai.provider)!.name : '';
+  const [splitBy, setSplitBy] = useState<'auto' | 'ai'>('auto');
+  const [aiSplit, setAiSplit] = useState<{ key: string; pages: Seg[][] } | null>(null);
+  const [aiBusy, setAiBusy] = useState(false);
+  const [aiErr, setAiErr] = useState('');
+  const splitKey = `${pageN}|${texts.join('\u0001')}`;
+  const aiRun = useRef(0);
+  useEffect(() => {
+    if (!paged || splitBy !== 'ai' || !ai || aiSplit?.key === splitKey) return;
+    const n = ++aiRun.current;
+    setAiBusy(true); setAiErr('');
+    const t = setTimeout(() => {
+      aiSplitPages(texts, pageN, ai)
+        .then(pg => { if (aiRun.current === n) setAiSplit({ key: splitKey, pages: pg }); })
+        .catch(e => { if (aiRun.current === n) { setAiErr(e instanceof Error ? e.message : String(e)); setSplitBy('auto'); } })
+        .finally(() => { if (aiRun.current === n) setAiBusy(false); });
+    }, 500);
+    return () => { clearTimeout(t); if (aiRun.current === n) setAiBusy(false); };
+    // ai는 키·모델이 바뀔 때만 다시
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [paged, splitBy, splitKey, aiSplit?.key, ai?.provider, ai?.key, ai?.model]);
   const pages = useMemo(() => {
     if (!paged) return [{ paras, talk }];
-    return splitPages(texts, pageN).map(segs => ({
+    const segsList = splitBy === 'ai' && aiSplit?.key === splitKey ? aiSplit.pages : splitPages(texts, pageN);
+    return segsList.map(segs => ({
       paras: segs.map(g => (g.whole ? paras[g.p] : sliceRuns(paras[g.p], g.from, g.to))),
       talk: segs.map(g => (g.whole ? talk[g.p] : undefined)),
     }));
-  }, [paged, pageN, paras, texts, talk]);
+  }, [paged, pageN, paras, texts, talk, splitBy, aiSplit, splitKey]);
   const cur = Math.min(pageAt, pages.length - 1);
   /** k번째 장의 꾸밈 — 책 모양은 쪽수가 숫자면 장마다 하나씩 올린다 */
   const styleOf = (k: number): CardStyle => {
@@ -1333,7 +1362,28 @@ export function ExcerptCard({ paras: plain, source, fileName, title = '' }: { pa
             <span className="exc-v">장</span>
           </>)}
         </div>
-        {paged && <p className="exc-hint">문단·문장이 끝나는 자리에서만, 대사나 이어지는 내용이 갈라지지 않게 나눠요 (최대 {pageMax}장)</p>}
+        {paged && (
+          <div className="exc-row">
+            <label>방식</label>
+            <div className="mini-seg">
+              <button type="button" className={splitBy === 'auto' ? 'on' : ''} onClick={() => setSplitBy('auto')}>자동</button>
+              <button type="button" className={splitBy === 'ai' ? 'on' : ''} disabled={!ai}
+                onClick={() => { setAiErr(''); setSplitBy('ai'); }}>🤖 AI가 맥락 읽고</button>
+            </div>
+            {splitBy === 'ai' && aiBusy && <span className="exc-v exc-ai-busy">{aiName}가 글을 읽는 중…</span>}
+            {splitBy === 'ai' && !aiBusy && aiSplit?.key === splitKey && (
+              <button type="button" className="exc-ai-again" onClick={() => setAiSplit(null)}>다시 나누기</button>
+            )}
+          </div>
+        )}
+        {paged && (
+          <p className="exc-hint">
+            {aiErr ? `AI로 나누지 못해 자동으로 나눴어요 — ${aiErr}`
+              : splitBy === 'ai' ? `${aiName}가 장면·대화·생각의 흐름을 읽고 맥락이 끊기지 않는 자리에서 나눠요 · 글자는 바뀌지 않아요 (최대 ${pageMax}장)`
+              : ai ? `문단·문장이 끝나는 자리에서만, 대사나 이어지는 내용이 갈라지지 않게 나눠요 (최대 ${pageMax}장) · 「AI가 맥락 읽고」를 고르면 ${aiName}가 나눠요`
+              : `문단·문장이 끝나는 자리에서만, 대사나 이어지는 내용이 갈라지지 않게 나눠요 (최대 ${pageMax}장) · 마이페이지 AI 연결에 키를 넣으면 AI가 맥락을 읽고 나눠요`}
+          </p>
+        )}
         {/* 문장 꾸미기 — 아래 글에서 드래그한 뒤 버튼 (다시 누르면 꺼짐) */}
         <div className="exc-mark">
           <div className="exc-mark-bar">
