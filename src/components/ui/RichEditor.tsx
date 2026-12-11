@@ -13,7 +13,9 @@ import {
   SpellPanel, SpellSession, shiftAfter, FontControls, FontPick, WholeFont, wholeFontStyle,
 } from '@/components/ui/WriteTools';
 import { useFonts } from '@/lib/fontStore';
-import { findSpelling, SpellIssue } from '@/lib/writeTools';
+import { SpellIssue } from '@/lib/writeTools';
+import { SpellModal } from '@/components/ui/SpellModal';
+import type { CheckedIssue } from '@/lib/aiSpell';
 
 /** 로컬 모드용 — 파일을 그대로 본문에 심는다 (서버가 없어 올릴 곳이 없을 때) */
 function toDataUrl(f: Blob): Promise<string> {
@@ -70,7 +72,8 @@ export function RichEditor({ value, onChange, placeholder, font, onReady }: {
   const { familyOf } = useFonts();
   const fileRef = useRef<HTMLInputElement>(null);
   const [busy, setBusy] = useState(false);
-  const [spell, setSpell] = useState<SpellSession | null>(null);   // 맞춤법 검사 결과
+  const [spell, setSpell] = useState<SpellSession | null>(null);   // 맞춤법 검사 결과 (예전 패널)
+  const [spellJob, setSpellJob] = useState<{ text: string; segs: { pos: number; at: number; len: number }[]; scope: 'all' | 'sel' } | null>(null);
   const editor = useEditor({
     extensions: [StarterKit, Image, FontMark],
     content: value || '<p></p>',
@@ -136,23 +139,41 @@ export function RichEditor({ value, onChange, placeholder, font, onReady }: {
 
   /* 맞춤법 검사 — 드래그한 부분이 있으면 그 부분만, 없으면 글 전체.
      글자 노드마다 검사해 문서 위치(pos)로 기억한다 — 고칠 때 그 자리 글자가 그대로인지 확인 후 바꾼다 */
+  /* 맞춤법 검사 (사용자 요청) — 드래그한 부분이 있으면 그 부분만, 없으면 글 전체를 결과 창으로.
+     글자 노드를 이어 붙인 평문으로 검사하고, 고칠 때 평문 위치를 문서 위치(pos)로 되돌린다 */
   const runSpell = () => {
     const { from, to, empty } = editor.state.selection;
     const [a, b] = empty ? [0, editor.state.doc.content.size] : [from, to];
-    const found: SpellIssue[] = [];
+    const segs: { pos: number; at: number; len: number }[] = [];
+    let flat = '', lastEnd = -1;
     editor.state.doc.nodesBetween(a, b, (node, pos) => {
       if (!node.isText || !node.text) return;
-      const s = Math.max(a, pos);
-      const e = Math.min(b, pos + node.nodeSize);
-      found.push(...findSpelling(node.text.slice(s - pos, e - pos), s));
+      const s0 = Math.max(a, pos), e0 = Math.min(b, pos + node.nodeSize);
+      if (e0 <= s0) return;
+      if (lastEnd >= 0 && s0 !== lastEnd) flat += '\n';   // 문단이 바뀌면 줄을 나눈다
+      segs.push({ pos: s0, at: flat.length, len: e0 - s0 });
+      flat += node.text.slice(s0 - pos, e0 - pos);
+      lastEnd = e0;
     });
-    const issues = found.map(i => ({ ...i, id: `${i.from}-${i.wrong}` }));
-    if (!issues.length) {
-      setSpell(null);
-      toast(empty ? '고칠 곳을 찾지 못했습니다' : '드래그한 부분에서 고칠 곳을 찾지 못했습니다');
-      return;
+    if (!flat.trim()) { toast('검사할 글이 없습니다'); return; }
+    setSpell(null);
+    setSpellJob({ text: flat, segs, scope: empty ? 'all' : 'sel' });
+  };
+  /** 평문 위치 → 문서 위치 (줄바꿈 자리에 걸리면 null) */
+  const toPos = (segs: { pos: number; at: number; len: number }[], x: number, end: boolean) => {
+    for (const g of segs) if (x >= g.at && (end ? x <= g.at + g.len : x < g.at + g.len)) return g.pos + (x - g.at);
+    return null;
+  };
+  const applyPicked = (picked: CheckedIssue[]) => {
+    if (!spellJob) return 0;
+    let n = 0;
+    for (const i of [...picked].sort((x, y) => y.from - x.from)) {
+      const f = toPos(spellJob.segs, i.from, false), t = toPos(spellJob.segs, i.to, true);
+      if (f === null || t === null || t <= f) continue;
+      if (fixOne({ ...i, from: f, to: t })) n++;
     }
-    setSpell({ issues, scope: empty ? 'all' : 'sel' });
+    toast(n === picked.length ? `${n}곳을 고쳤습니다` : `${n}곳을 고쳤습니다 — 바꾸지 못한 ${picked.length - n}곳은 건너뜀`);
+    return n;
   };
   const fixOne = (i: SpellIssue): boolean => {
     const { doc } = editor.state;
@@ -191,7 +212,7 @@ export function RichEditor({ value, onChange, placeholder, font, onReady }: {
           onClick={() => editor.chain().focus().toggleBlockquote().run()} />
         <TBtn title="구분선" label="—" onClick={() => editor.chain().focus().setHorizontalRule().run()} />
         <span className="re-sep" />
-        <TBtn title="맞춤법 검사 — 드래그하면 그 부분만, 아니면 글 전체" label="가✓" on={!!spell} onClick={runSpell} />
+        <TBtn title="맞춤법 검사 — 드래그하면 그 부분만, 아니면 글 전체" label="가✓" on={!!spellJob} onClick={runSpell} />
         <span className="re-sep" />
         {font && <><FontControls whole={font.whole} onPick={pickFont} /><span className="re-sep" /></>}
         <TBtn title={busy ? '올리는 중…' : '이미지 올리기'} label={busy ? '⏳' : <ImageIcon size={15} />}
@@ -206,6 +227,8 @@ export function RichEditor({ value, onChange, placeholder, font, onReady }: {
           <TBtn title="다시 실행" label="↷" onClick={() => editor.chain().focus().redo().run()} />
         </span>
       </div>
+      <SpellModal open={!!spellJob} text={spellJob?.text ?? ''} scope={spellJob?.scope ?? 'all'}
+        onApply={applyPicked} onClose={() => setSpellJob(null)} />
       {spell && (
         <SpellPanel session={spell} context={ctx}
           onFix={i => {

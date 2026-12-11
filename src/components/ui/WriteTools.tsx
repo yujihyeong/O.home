@@ -4,10 +4,12 @@
 // 텍스트에리어용(TextTools)과 TipTap 에디터용(RichEditor가 SpellPanel을 직접 씀)이 같은 패널을 공유한다.
 import { ImageIcon } from './Icons';
 import React, { useRef, useState } from 'react';
-import { expandToLines, findSpelling, SpellIssue, tidyLog } from '@/lib/writeTools';
+import { expandToLines, SpellIssue, tidyLog } from '@/lib/writeTools';
 import { useToast } from '@/components/ui/Toast';
 import { KSelect } from '@/components/ui/Kit';
 import { useFonts } from '@/lib/fontStore';
+import { SpellModal } from '@/components/ui/SpellModal';
+import type { CheckedIssue } from '@/lib/aiSpell';
 
 /* ---------- 글씨체 · 글씨 크기 ----------
    드래그한 부분이 있으면 그 부분만(<span style>), 없으면 글 전체(글에 fontId·fontSize로 저장) */
@@ -195,16 +197,26 @@ export function TextTools({ value, onChange, log, spell: spellOn = true, font, u
     toast(r.scope === 'sel' ? '드래그한 부분을 정리했습니다' : '로그 전체를 정리했습니다');
   };
 
+  /* 맞춤법 검사 (사용자 요청) — 누르면 바로 글 전체(드래그했으면 그 부분)를 검사해 결과 창을 띄운다 */
+  const [spellJob, setSpellJob] = useState<{ text: string; base: number; scope: 'all' | 'sel' } | null>(null);
   const runSpell = () => {
     const v = latest.current;
+    if (!v.trim()) { toast('검사할 글이 없습니다'); return; }
     const r = range();
-    const issues = findSpelling(v.slice(r.from, r.to), r.from);
-    if (!issues.length) {
-      setSpell(null);
-      toast(r.scope === 'sel' ? '드래그한 부분에서 고칠 곳을 찾지 못했습니다' : '고칠 곳을 찾지 못했습니다');
-      return;
+    setSpell(null);
+    setSpellJob({ text: v.slice(r.from, r.to), base: r.from, scope: r.scope });
+  };
+  const applyPicked = (picked: CheckedIssue[]) => {
+    if (!spellJob) return 0;
+    let v = latest.current, n = 0;
+    for (const i of [...picked].sort((a, b) => b.from - a.from)) {
+      const next = applyOne(v, { ...i, from: i.from + spellJob.base, to: i.to + spellJob.base });
+      if (next !== null) { v = next; n++; }
     }
-    setSpell({ issues, scope: r.scope });
+    latest.current = v;
+    onChange(v);
+    toast(n === picked.length ? `${n}곳을 고쳤습니다` : `${n}곳을 고쳤습니다 — 글이 바뀐 ${picked.length - n}곳은 건너뜀`);
+    return n;
   };
 
   const pickFont = (p: FontPick) => {
@@ -265,7 +277,7 @@ export function TextTools({ value, onChange, log, spell: spellOn = true, font, u
         )}
         {spellOn && (
           <button type="button" onMouseDown={e => e.preventDefault()} onClick={runSpell}
-            data-tip="자주 틀리는 맞춤법·띄어쓰기 찾기 — 드래그하면 그 부분만">
+            data-tip="글 전체의 맞춤법·띄어쓰기를 검사해 결과 창으로 — 드래그하면 그 부분만">
             가✓ 맞춤법 검사
           </button>
         )}
@@ -282,6 +294,8 @@ export function TextTools({ value, onChange, log, spell: spellOn = true, font, u
         <small>드래그하면 그 부분만, 아니면 글 전체에 적용</small>
       </div>
       <div ref={wrap}>{children}</div>
+      <SpellModal open={!!spellJob} text={spellJob?.text ?? ''} scope={spellJob?.scope ?? 'all'}
+        onApply={applyPicked} onClose={() => setSpellJob(null)} />
       {spell && (
         <SpellPanel session={spell}
           context={i => [latest.current.slice(Math.max(0, i.from - CTX), i.from), latest.current.slice(i.to, i.to + CTX)]}
