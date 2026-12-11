@@ -26,6 +26,7 @@ import { PromptReader } from '@/components/ui/PromptReader';
 import { TextReader } from '@/components/ui/TextReader';
 import { OocBackup } from '@/components/ui/OocBackup';
 import { TagRoll } from '@/components/ui/TagRoll';
+import { AiKeyPanel } from '@/components/ui/AiKeyPanel';
 
 /* ---------- 마이페이지 C안 (사용자 확정) — 위에 도구 바로가기 한 줄 · 그 밑에 백업 한 칸 · 내 정보는 「정보 수정」 안으로 ---------- */
 type ToolId = 'excerpt' | 'reader' | 'ocr' | 'meta' | 'tags';
@@ -242,6 +243,8 @@ export default function MyPage() {
 
         {/* 웹푸시 알림 받기 (자놀 이식) — PC·모바일 체크, 처음에는 둘 다 해제 */}
         <PushSettings />
+        {/* AI 연결 — 회원마다 자기 API 키 (사용자 요청) */}
+        <AiKeyPanel />
         </>)}
 
         {/* 자주 쓰는 도구 — 누르면 창으로 연다 (HTML·콜라주는 넓은 화면이 따로 있다) */}

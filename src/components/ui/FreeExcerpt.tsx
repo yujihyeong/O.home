@@ -49,8 +49,8 @@ export function FreeExcerpt() {
     <div className="panel" style={{ padding: 24 }}>
       <h4 style={{ fontSize: 11.5, letterSpacing: '.12em', color: 'var(--faint)', marginBottom: 16 }}>EXCERPT</h4>
       <div style={{ display: 'grid', gap: 9 }}>
-        {/* 로그 정리 (사용자 요청) — 글쓰기와 같은 정리: 마크다운이 없는 문장은 ""로 감싸고 줄마다 문단으로 */}
-        <TextTools value={d.text} onChange={v => set({ text: v })} log spell={false}>
+        {/* 로그 정리 · 맞춤법 검사 (사용자 요청) — 글쓰기와 같은 정리: 마크다운이 없는 문장은 ""로 감싸고 줄마다 문단으로 */}
+        <TextTools value={d.text} onChange={v => set({ text: v })} log>
           <KTextarea value={d.text} onChange={e => set({ text: e.target.value })} style={{ minHeight: 150 }}
             placeholder={'발췌할 문장을 적거나 붙여 넣어 주세요\n빈 줄로 문단을 나눠요 · **굵게** *기울임* ==형광펜== 같은 마크다운도 돼요'} aria-label="발췌할 문장" />
         </TextTools>
