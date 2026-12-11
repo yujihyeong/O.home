@@ -350,6 +350,22 @@ function WriteInner() {
               </div>
             </div>
           )}
+          {/* 설정 — 머리말 바로 아래 (사용자 요청) */}
+          <div className="write-set">
+            <h4>설정</h4>
+            {/* 태그 (v2.0 사용자 요청) — 목록의 작성자 왼쪽에 나열되고 검색에 걸린다 */}
+            <div className="form-row">
+              <label className="k-label" style={{ width: 60 }}>태그</label>
+              <KInput value={tagsText} onChange={e => setTagsText(e.target.value)}
+                placeholder="#단어 #단어 (쉼표로 나눠도 돼요)" style={{ flex: 1 }} />
+            </div>
+            <div style={{ display: 'grid', gap: 9 }}>
+              <KCheck label="비밀글 (관리자와 나만 열람)" checked={secret} onChange={setSecret} />
+              {isAdmin && <KCheck label="♡ 목록 맨 위에 고정" checked={pinned} onChange={setPinned} />}
+              {isAdmin && <KCheck label={<><LockIcon className="ic-gap" />비밀번호 걸기 (프롬프트 게시판과 같은 비밀번호 · 매달 함께 바뀜)</>} checked={lockOn} onChange={setLockOn} />}
+              {boardLocked && <p className="hint" style={{ margin: 0 }}><LockIcon className="ic-gap" />잠긴 게시판이라 이 글도 비밀번호로 잠겨요</p>}
+            </div>
+          </div>
           <div className="form-row">
             <label className="k-label" style={{ width: 60 }}>제목</label>
             <KInput value={title} onChange={e => setTitle(e.target.value)} style={{ flex: 1 }} />
@@ -470,23 +486,8 @@ function WriteInner() {
             </div>
           )}
         </div>
-        {/* 우: 설정 */}
+        {/* 우: 접기 */}
         <div>
-          <div className="panel widget" style={{ marginBottom: 14 }}>
-            <h4>설정</h4>
-            {/* 태그 (v2.0 사용자 요청) — 목록의 작성자 왼쪽에 나열되고 검색에 걸린다 */}
-            <div className="form-row">
-              <label className="k-label" style={{ width: 60 }}>태그</label>
-              <KInput value={tagsText} onChange={e => setTagsText(e.target.value)}
-                placeholder="#단어 #단어 (쉼표로 나눠도 돼요)" style={{ flex: 1 }} />
-            </div>
-            <div style={{ display: 'grid', gap: 9 }}>
-              <KCheck label="비밀글 (관리자와 나만 열람)" checked={secret} onChange={setSecret} />
-              {isAdmin && <KCheck label="♡ 목록 맨 위에 고정" checked={pinned} onChange={setPinned} />}
-              {isAdmin && <KCheck label={<><LockIcon className="ic-gap" />비밀번호 걸기 (프롬프트 게시판과 같은 비밀번호 · 매달 함께 바뀜)</>} checked={lockOn} onChange={setLockOn} />}
-              {boardLocked && <p className="hint" style={{ margin: 0 }}><LockIcon className="ic-gap" />잠긴 게시판이라 이 글도 비밀번호로 잠겨요</p>}
-            </div>
-          </div>
           <div className="panel widget" style={{ marginBottom: 14 }}>
             <h4>접기 (6.2)</h4>
             <div style={{ display: 'grid', gap: 9 }}>
