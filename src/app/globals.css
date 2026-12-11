@@ -4003,3 +4003,7 @@ html[data-scene="night"] .lcs-widget{--lcs-a:#e0444f;--lcs-b:#9b1f3a;--lcs-c:#1f
 .sc-foot small{font-size:11.5px;color:var(--faint)}
 .sc-foot span{display:flex;gap:8px}
 @media (max-width:720px){.sc-cols{grid-template-columns:1fr}.sc-txt{max-height:30vh}.sc-list{max-height:40vh}}
+/* 발췌기 · AI 페이지 나누기 */
+.exc-ai-busy{color:var(--sub);font-size:11.5px}
+.exc-ai-again{font-size:11.5px;padding:3px 9px;border-radius:7px;background:var(--seg-bg,#f0f1f3);color:var(--ink)}
+.mini-seg button:disabled{opacity:.45;cursor:not-allowed}
