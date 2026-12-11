@@ -94,6 +94,17 @@ if(m){var s=document.documentElement.style;for(var k in m)s.setProperty(k,m[k]);
 try{if(sessionStorage.getItem('ohome.gate.seen'))document.documentElement.classList.add('gate-seen');}catch(e){}
 if(navigator.userAgent.indexOf('Whale/')>-1){document.documentElement.style.colorScheme='light dark';}}catch(e){}})();`,
         }} />
+        {/* 아이폰은 16px보다 작은 입력칸을 누르면 화면을 확대해 버린다 (사용자 제보 — 글 고칠 때 확대되고 튐).
+            아이폰에서만 maximum-scale=1을 더한다 — 아이폰은 이래도 두 손가락 확대는 그대로 된다
+            (안드로이드는 손가락 확대까지 막혀서 넣지 않는다) */}
+        <script dangerouslySetInnerHTML={{
+          __html: `(function(){var ua=navigator.userAgent;if(!/iPhone|iPad|iPod/.test(ua)&&!(/Macintosh/.test(ua)&&navigator.maxTouchPoints>1))return;
+function f(){var ms=document.querySelectorAll('meta[name=viewport]');for(var i=0;i<ms.length;i++){var c=ms[i].getAttribute('content')||'';
+if(c.indexOf('maximum-scale')<0)ms[i].setAttribute('content',c+', maximum-scale=1');}}
+f();document.addEventListener('DOMContentLoaded',function(){f();
+/* 화면이 뜬 뒤 Next가 viewport 메타를 새로 붙이기도 해서, 붙을 때마다 다시 맞춘다 */
+try{new MutationObserver(f).observe(document.head,{childList:true,subtree:true,attributes:true,attributeFilter:['content']});}catch(e){}});})();`,
+        }} />
         <link rel="preconnect" href="https://fonts.googleapis.com" />
         <link
           href="https://fonts.googleapis.com/css2?family=Cormorant+Garamond:wght@500;600&family=Noto+Serif+KR:wght@500;700&display=swap"
