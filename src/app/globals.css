@@ -4007,3 +4007,22 @@ html[data-scene="night"] .lcs-widget{--lcs-a:#e0444f;--lcs-b:#9b1f3a;--lcs-c:#1f
 .exc-ai-busy{color:var(--sub);font-size:11.5px}
 .exc-ai-again{font-size:11.5px;padding:3px 9px;border-radius:7px;background:var(--seg-bg,#f0f1f3);color:var(--ink)}
 .mini-seg button:disabled{opacity:.45;cursor:not-allowed}
+/* 발췌기 · 주석 */
+.exc-note-btn{font-weight:700}
+.exc-note-sup{font-size:9px;font-weight:700;margin-left:1px;vertical-align:super;line-height:0}
+.exc-note-pop{margin-top:10px;border:1.5px solid var(--btn-dark,var(--ink));border-radius:12px;padding:10px 12px;background:var(--panel-solid,#fff)}
+.exc-note-q{font-size:11.5px;color:var(--sub);margin-bottom:6px}
+.exc-note-q q{color:var(--ink);font-weight:600}
+.exc-note-pop textarea{width:100%;resize:vertical;min-height:64px;line-height:1.6;font-size:16px}
+@media (min-width:700px){.exc-note-pop textarea{font-size:13px}}
+.exc-note-act{display:flex;gap:6px;justify-content:flex-end;margin-top:8px}
+.exc-notes{margin-top:12px;display:grid;gap:6px}
+.exc-note-li{display:flex;gap:8px;align-items:flex-start;font-size:12px;border:1px solid var(--line);border-radius:9px;padding:7px 10px;background:var(--panel-solid,#fff)}
+.exc-note-li em{font-style:normal;font-weight:700;flex:none}
+.exc-note-li span{flex:1;min-width:0}
+.exc-note-li b{display:block;font-weight:600;color:var(--ink);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.exc-note-li small{display:block;color:var(--faint);white-space:pre-wrap;word-break:break-word}
+.exc-note-li button{flex:none;font-size:11.5px;color:var(--sub);padding:2px 4px}
+.exc-note-sw{display:flex;gap:7px;align-items:center;flex-wrap:wrap}
+.exc-note-sw>button{width:22px;height:22px;border-radius:99px;box-shadow:inset 0 0 0 1px rgba(0,0,0,.08)}
+.exc-note-sw>button.on{outline:2px solid var(--ink);outline-offset:2px}

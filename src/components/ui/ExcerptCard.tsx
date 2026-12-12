@@ -44,6 +44,7 @@ interface CardStyle {
   lyric?: Partial<LyricConf>;
   letter?: Partial<LetterConf>;
   comm?: Partial<CommConf>;
+  ann?: Partial<AnnConf>;   // 주석 (사용자 요청)
 }
 /** 트위터식 발췌 — 이름 자리는 글 제목, 나머지는 직접 고친다 */
 interface TweetConf {
@@ -86,11 +87,20 @@ function stripQuotes(runs: Run[]): Run[] {
 }
 const DEF: CardStyle = { bg: '#f7f3ea', img: null, bright: 70, blur: 0, fontId: '', color: '#2c3037', size: 38, hl: '#ffe066' };
 
+/* ---------- 주석 (사용자 요청) — 문장에 밑줄을 긋고 내 생각을 단다 ----------
+   보이는 곳: 아래에 모아서(각주처럼 번호) / 문장 아래(들여쓴 한 줄 ↳ · 가는 선) / 숨기기. 색은 밑줄·화살표·선에 같이 */
+export interface AnnConf { mode: 'foot' | 'under' | 'off'; shape: 'arrow' | 'line'; color: string }
+export const ANN_DEF: AnnConf = { mode: 'foot', shape: 'arrow', color: '#c9725f' };
+export const ANN_SWATCHES = ['#c9725f', '#d9a441', '#7f9c6a', '#6f8fb8', '#9a7bb5', '#5b5048'];
+export interface AnnNote { id: string; no: number; text: string }
+const CIRCLED = '①②③④⑤⑥⑦⑧⑨⑩⑪⑫⑬⑭⑮⑯⑰⑱⑲⑳';
+const circled = (n: number) => (n >= 1 && n <= 20 ? CIRCLED[n - 1] : `(${n})`);
+
 /* ---------- 문장 꾸미기 — 굵게 · 기울임 · 형광펜 (사용자 요청) ----------
    문단마다 글 조각(run)의 목록으로 들고 있는다. 드래그한 범위에 켜고/끄고, 캔버스는 조각마다 글꼴을 바꿔 그린다 */
-export interface Run { t: string; b?: boolean; i?: boolean; h?: boolean }
+export interface Run { t: string; b?: boolean; i?: boolean; h?: boolean; n?: string; s?: boolean }   // n = 주석 id, s = 주석 번호 표시
 type Mark = 'b' | 'i' | 'h';
-const same = (a: Run, b: Run) => !!a.b === !!b.b && !!a.i === !!b.i && !!a.h === !!b.h;
+const same = (a: Run, b: Run) => !!a.b === !!b.b && !!a.i === !!b.i && !!a.h === !!b.h && a.n === b.n && !!a.s === !!b.s;
 function merge(runs: Run[]): Run[] {
   const out: Run[] = [];
   for (const r of runs) {
@@ -125,6 +135,22 @@ function toggleMark(runs: Run[], from: number, to: number, m: Mark): Run[] {
     pos += r.t.length;
     return hit ? { ...r, [m]: on || undefined } : r;
   }));
+}
+
+/** from~to에 주석 id를 건다 (그 자리에 있던 다른 주석은 덮는다) — id가 없으면 지운다 */
+function setNote(runs: Run[], from: number, to: number, id: string | undefined): Run[] {
+  let pos = 0;
+  return merge(splitAt(runs, from, to).map(r => {
+    const hit = pos >= from && pos + r.t.length <= to;
+    pos += r.t.length;
+    return hit ? { ...r, n: id } : r;
+  }));
+}
+/** 글에 나오는 차례대로 주석 id */
+export function noteOrder(paras: Run[][]): string[] {
+  const out: string[] = [];
+  for (const p of paras) for (const r of p) if (r.n && !out.includes(r.n)) out.push(r.n);
+  return out;
 }
 
 /** 조각 목록에서 from~to 글자만 — 페이지 나누기에서 문단을 문장 끝에서 자를 때 */
@@ -224,7 +250,7 @@ function wrap(ctx: CanvasRenderingContext2D, runs: Run[], max: number, fontOf: (
       for (const t of tokens) {
         const tw = m(t, r);
         // 쉼표·마침표·닫는 따옴표는 줄 맨 앞으로 넘기지 않는다 — 살짝 넘쳐도 앞 줄에 붙인다
-        if (line.length && /^[,.!?;:、。」』)\]}"'”’…~]/.test(t) && w + m(t.trimEnd(), r) <= max + m('，，', r)) { add(t, r); continue; }
+        if (line.length && /^[,.!?;:、。」』)\]}"'”’…~\u2460-\u2473]/.test(t) && w + m(t.trimEnd(), r) <= max + m('，，', r)) { add(t, r); continue; }
         if (w + tw <= max || !line.length) {
           if (tw > max) {   // 혼자서도 넘치는 긴 단어 — 글자씩
             for (const ch of t) { if (w + m(ch, r) > max && line.length) push(); add(ch, r); }
@@ -240,8 +266,28 @@ function wrap(ctx: CanvasRenderingContext2D, runs: Run[], max: number, fontOf: (
 /** 한 줄 그리기 — 형광펜 먼저(글자 아래쪽 2/3쯤만 칠해 손으로 그은 느낌), 그 위에 글자.
  *  이어진 형광펜 조각은 한 번에 칠한다 — 조각마다 칠하면 겹친 곳이 진해져 줄무늬가 생긴다 */
 function paintLine(ctx: CanvasRenderingContext2D, l: Piece[], textX: number, y: number, lh: number, size: number,
-  fontOf: (r: Run) => string, hl: string, ink: string) {
+  fontOf: (r: Run) => string, hl: string, ink: string, nc?: string) {
   let x = textX, hs: number | null = null;
+  // 주석 밑줄 — 글자 아래쪽 1/3쯤을 주석 색으로 옅게 (이어진 조각은 한 번에)
+  if (nc) {
+    let ns: number | null = null, nx = textX;
+    const band = (from: number, to: number) => {
+      const sh0 = ctx.shadowBlur;
+      ctx.shadowBlur = 0; ctx.globalAlpha = 0.32; ctx.fillStyle = nc;
+      const top = y + (lh - size) / 2;
+      ctx.fillRect(from - 1, top + size * 0.66, to - from + 2, size * 0.4);
+      ctx.globalAlpha = 1; ctx.shadowBlur = sh0;
+    };
+    for (const pc of l) {
+      ctx.font = fontOf(pc.r);
+      const w = ctx.measureText(pc.t).width;
+      const on = !!pc.r.n && !pc.r.s;
+      if (on && ns === null) ns = nx;
+      if (!on && ns !== null) { band(ns, nx); ns = null; }
+      nx += w;
+    }
+    if (ns !== null) band(ns, nx);
+  }
   const sh = ctx.shadowBlur;
   const stroke = (from: number, to: number) => {
     ctx.shadowBlur = 0; ctx.globalAlpha = 0.6; ctx.fillStyle = hl;
@@ -260,9 +306,33 @@ function paintLine(ctx: CanvasRenderingContext2D, l: Piece[], textX: number, y: 
   ctx.fillStyle = ink;
   for (const pc of l) {
     ctx.font = fontOf(pc.r);
+    if (pc.r.s && nc) {   // 주석 번호 — 작게, 주석 색으로, 살짝 위에
+      ctx.fillStyle = nc;
+      ctx.fillText(pc.t, x + size * 0.04, y + (lh - size) / 2 - size * 0.02);
+      ctx.fillStyle = ink;
+      x += ctx.measureText(pc.t).width + size * 0.04;
+      continue;
+    }
     ctx.fillText(pc.t, x, y + (lh - size) / 2);
     x += ctx.measureText(pc.t).width;
   }
+}
+
+/** 주석 화살표 ↳ — s 크기 상자 안에 가는 선으로 */
+function drawHook(ctx: CanvasRenderingContext2D, x: number, y: number, s: number, color: string) {
+  ctx.save();
+  ctx.shadowBlur = 0;
+  ctx.strokeStyle = color; ctx.lineWidth = Math.max(1.5, s * 0.095); ctx.lineCap = 'round'; ctx.lineJoin = 'round';
+  ctx.beginPath();
+  ctx.moveTo(x + s * 0.19, y + s * 0.12);
+  ctx.lineTo(x + s * 0.19, y + s * 0.53);
+  ctx.quadraticCurveTo(x + s * 0.19, y + s * 0.69, x + s * 0.35, y + s * 0.69);
+  ctx.lineTo(x + s * 0.81, y + s * 0.69);
+  ctx.moveTo(x + s * 0.62, y + s * 0.49);
+  ctx.lineTo(x + s * 0.82, y + s * 0.69);
+  ctx.lineTo(x + s * 0.62, y + s * 0.89);
+  ctx.stroke();
+  ctx.restore();
 }
 
 const MONO = 'ui-monospace, "SFMono-Regular", Menlo, Consolas, "DejaVu Sans Mono", monospace';
@@ -914,7 +984,11 @@ async function drawAscii(ctx: CanvasRenderingContext2D, H: number, cf: AsciiConf
 
 /** 카드를 캔버스에 그린다 — 높이는 글 길이에 맞추되 정사각형보다 작아지지 않게.
  *  scale: 실제 픽셀 배율 — 미리보기는 1, 저장은 2(고화질, 사용자 요청). 좌표는 전부 1배 기준으로 쓰고 변환으로 키운다 */
-async function draw(canvas: HTMLCanvasElement, paras: Run[][], source: string, st: CardStyle, family: string, scale = 1, talk: (Talk | undefined)[] = [], title = '') {
+async function draw(canvas: HTMLCanvasElement, paras0: Run[][], source: string, st: CardStyle, family: string, scale = 1, talk: (Talk | undefined)[] = [], title = '', notes: AnnNote[] = []) {
+  // 주석은 카드 모양에서 보인다 — 다른 모양에는 주석 표시 없이 원래 글만
+  const plainParas = (ps: Run[][]) => ps.map(p => merge(p.filter(x => !x.s).map(({ n: _n, ...x }) => x)));
+  let paras = paras0;
+  if (st.kind && st.kind !== 'card') paras = plainParas(paras0);
   if (st.kind === 'tweet') return drawTweet(canvas, paras, title || source, st, family, scale);
   if (st.kind === 'book') return drawBook(canvas, paras, title || source, st, family, scale);
   if (st.kind === 'lyric') return drawLyric(canvas, paras, title || source, st, family, scale);
@@ -925,7 +999,26 @@ async function draw(canvas: HTMLCanvasElement, paras: Run[][], source: string, s
   const hud = st.deco === 'hud';
   const asc = st.deco === 'ascii';
   const font = `${st.size}px ${family}`;
-  const fontOf = (r: Run) => `${r.i ? 'italic ' : ''}${r.b ? 'bold ' : ''}${st.size}px ${family}`;
+  // 주석 — 보이는 곳이 「숨기기」거나 이 장에 주석이 없으면 원래 글만
+  const ann = { ...ANN_DEF, ...st.ann };
+  const noteOn = ann.mode !== 'off' && notes.length > 0;
+  const nc = noteOn ? ann.color : undefined;
+  const noById = new Map(notes.map(n => [n.id, n] as const));
+  if (!noteOn) paras = plainParas(paras0);
+  else if (ann.mode === 'foot') {
+    // 각주처럼 — 밑줄 친 구간이 끝나는 자리에 번호를 붙인다
+    paras = paras0.map(p => {
+      const out: Run[] = [];
+      p.forEach((x, k) => {
+        out.push(x);
+        const nx = p[k + 1];
+        if (x.n && (!nx || nx.n !== x.n) && noById.has(x.n)) out.push({ t: circled(noById.get(x.n)!.no), n: x.n, s: true });
+      });
+      return out;
+    });
+  }
+  const fontOf = (r: Run) => (r.s ? `bold ${Math.round(st.size * 0.52)}px ${family}`
+    : `${r.i ? 'italic ' : ''}${r.b ? 'bold ' : ''}${st.size}px ${family}`);
   const small = `${Math.round(st.size * 0.62)}px ${family}`;
   const all = paras.map(p => p.map(r => r.t).join('')).join('');
   try {
@@ -951,11 +1044,29 @@ async function draw(canvas: HTMLCanvasElement, paras: Run[][], source: string, s
   const nameSize = Math.round(st.size * 0.62), nameH = nameSize * 1.5;
   const bubMax = textW * 0.8;
   const lines = paras.map((p, i) => (bub[i] ? wrap(ctx, stripQuotes(p), bubMax - padX * 2, fontOf) : wrap(ctx, p, textW, fontOf)));
-  const blockH = (i: number) => (bub[i] ? nameH + lines[i].length * lh + padY * 2 : lines[i].length * lh);
+  // 주석 글 — 작은 글씨
+  const nSize = Math.round(st.size * 0.6), nLh = nSize * 1.6;
+  const nFont = `${nSize}px ${family}`;
+  const nIndent = ann.shape === 'arrow' ? nSize * 1.45 : nSize * 0.95;
+  // 문장 아래 — 주석이 끝나는 문단 바로 밑에 (같은 주석이 여러 문단에 걸치면 마지막 문단 밑)
+  const underAt: AnnNote[][] = paras.map(() => []);
+  if (noteOn && ann.mode === 'under') {
+    const last = new Map<string, number>();
+    paras.forEach((p, i) => p.forEach(x => { if (x.n && noById.has(x.n)) last.set(x.n, i); }));
+    for (const n of notes) { const i = last.get(n.id); if (i !== undefined) underAt[i].push(n); }
+  }
+  const nWrap = (t: string, w: number) => wrap(ctx, [{ t }], w, () => nFont);
+  const underLines = underAt.map(list => list.map(n => nWrap(n.text, textW - nIndent)));
+  const underH = (i: number) => underLines[i].reduce((h, ls) => h + nSize * 0.45 + ls.length * nLh, 0);
+  const blockH = (i: number) => (bub[i] ? nameH + lines[i].length * lh + padY * 2 : lines[i].length * lh) + underH(i);
   // 말풍선끼리는 조금 더 붙여서 대화처럼
   const gapBefore = (i: number) => (i === 0 ? 0 : bub[i] && bub[i - 1] ? st.size * 0.5 : st.size * 0.9);
   const textH = lines.reduce((n, _l, i) => n + blockH(i) + gapBefore(i), 0);
-  const srcH = st.size * 2.2;
+  // 아래에 모아서 — 출처 밑에 점선, 그 아래 번호별로
+  const badge = nSize * 1.15;
+  const footLines = noteOn && ann.mode === 'foot' ? notes.map(n => nWrap(n.text, textW - badge - nSize * 0.6)) : [];
+  const footH = footLines.length ? st.size * 1.5 + footLines.reduce((h, ls) => h + ls.length * nLh + nSize * 0.5, 0) : 0;
+  const srcH = st.size * 2.2 + footH;
   let H: number, textTop: number, photoRect: { x: number; y: number; w: number; h: number } | null = null;
   if (ph && !vert) {
     // 가로 띠 — 사진 + 글을 한 덩어리로 가운데
@@ -1038,12 +1149,29 @@ async function draw(canvas: HTMLCanvasElement, paras: Run[][], source: string, s
   // 아스키 그림 위 — 글자 둘레를 흰 빛으로 감싸 읽히게
   if (asc) { ctx.shadowColor = 'rgba(255,255,255,1)'; ctx.shadowBlur = 18 * S; }   // 그림자 흐림은 변환을 따르지 않아 배율을 직접 곱한다
   let y = textTop;
-  const drawLine = (l: Piece[], textX: number, ink: string) => { paintLine(ctx, l, textX, y, lh, st.size, fontOf, st.hl, ink); y += lh; };
+  const drawLine = (l: Piece[], textX: number, ink: string) => { paintLine(ctx, l, textX, y, lh, st.size, fontOf, st.hl, ink, nc); y += lh; };
+  // 문장 아래 주석 한 덩이 — ↳ 또는 가는 선 + 작은 글씨
+  const drawUnder = (i: number) => {
+    underLines[i].forEach(ls => {
+      y += nSize * 0.45;
+      const top = y;
+      ctx.save();
+      ctx.font = nFont; ctx.fillStyle = st.color; ctx.globalAlpha = 0.8;
+      for (const l of ls) { ctx.fillText(l.map(pc => pc.t).join(''), textX + nIndent, y + (nLh - nSize) / 2); y += nLh; }
+      ctx.restore();
+      if (ann.shape === 'arrow') drawHook(ctx, textX + nSize * 0.05, top + (nLh - nSize * 1.05) / 2, nSize * 1.05, ann.color);
+      else {
+        ctx.save(); ctx.shadowBlur = 0; ctx.fillStyle = ann.color;
+        ctx.beginPath(); ctx.roundRect(textX + nSize * 0.12, top + nLh * 0.14, Math.max(2.5, nSize * 0.12), ls.length * nLh - nLh * 0.28, 2); ctx.fill();
+        ctx.restore();
+      }
+    });
+  };
   const lineW = (l: Piece[]) => l.reduce((n, pc) => { ctx.font = fontOf(pc.r); return n + ctx.measureText(pc.t).width; }, 0);
   lines.forEach((ls, i) => {
     y += gapBefore(i);
     const b = bub[i];
-    if (!b) { for (const l of ls) drawLine(l, textX, st.color); return; }
+    if (!b) { for (const l of ls) drawLine(l, textX, st.color); drawUnder(i); return; }
     // 이름(말풍선 위) → 파스텔 말풍선 → 글
     const bw = Math.max(...ls.map(lineW), st.size) + padX * 2;
     const bx = b.side === 'r' ? textX + textW - bw : textX;
@@ -1064,6 +1192,7 @@ async function draw(canvas: HTMLCanvasElement, paras: Run[][], source: string, s
     for (const l of ls) drawLine(l, bx + padX, '#2c2a2e');
     y += padY;
     ctx.shadowBlur = sh; ctx.shadowColor = 'rgba(0,0,0,.28)';
+    drawUnder(i);
   });
   ctx.font = small;
   ctx.globalAlpha = 0.75;
@@ -1072,6 +1201,29 @@ async function draw(canvas: HTMLCanvasElement, paras: Run[][], source: string, s
   ctx.textAlign = hud ? 'left' : 'right';
   ctx.fillText(source, hud ? textX : textX + textW, y + st.size * 1.2);
   ctx.globalAlpha = 1; ctx.textAlign = 'left'; ctx.shadowBlur = 0;
+  // 아래에 모아서 — 점선 아래 번호 동그라미 + 내 생각
+  if (footLines.length) {
+    let fy = y + st.size * 2.2 + st.size * 0.3;
+    ctx.save();
+    ctx.strokeStyle = hud ? HUD.sub : st.color; ctx.globalAlpha = 0.35; ctx.lineWidth = 1.5; ctx.setLineDash([6, 6]);
+    ctx.beginPath(); ctx.moveTo(textX, fy); ctx.lineTo(textX + textW, fy); ctx.stroke();
+    ctx.restore();
+    fy += st.size * 0.9;
+    notes.forEach((n, k) => {
+      const ls = footLines[k];
+      const cy = fy + nLh / 2;
+      ctx.fillStyle = ann.color;
+      ctx.beginPath(); ctx.arc(textX + badge / 2, cy, badge / 2, 0, Math.PI * 2); ctx.fill();
+      ctx.fillStyle = '#fff'; ctx.font = `bold ${Math.round(nSize * 0.68)}px ${family}`;
+      ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+      ctx.fillText(String(n.no), textX + badge / 2, cy + 1);
+      ctx.textAlign = 'left'; ctx.textBaseline = 'top';
+      ctx.save(); ctx.font = nFont; ctx.fillStyle = hud ? '#e8ecee' : st.color; ctx.globalAlpha = 0.82;
+      for (const l of ls) { ctx.fillText(l.map(pc => pc.t).join(''), textX + badge + nSize * 0.6, fy + (nLh - nSize) / 2); fy += nLh; }
+      ctx.restore();
+      fy += nSize * 0.5;
+    });
+  }
 }
 
 export function ExcerptCard({ paras: plain, source, fileName, title = '' }: { paras: string[]; source: string; fileName: string; title?: string }) {
@@ -1086,9 +1238,12 @@ export function ExcerptCard({ paras: plain, source, fileName, title = '' }: { pa
   });
   const [paras, setParas] = useState<Run[][]>(() => fromPlain(md));
   const mdFound = plain.some(hasMd);
+  // 주석 글 — id → 내 생각 (밑줄은 paras의 조각에 id로 걸린다)
+  const [noteText, setNoteText] = useState<Record<string, string>>({});
+  const [noteEdit, setNoteEdit] = useState<{ id: string; text: string; range?: { sp: number; so: number; ep: number; eo: number }; quote: string } | null>(null);
   const toggleMd = () => {
     const on = !md;
-    setMd(on); setParas(fromPlain(on));
+    setMd(on); setParas(fromPlain(on)); setNoteText({}); setNoteEdit(null);
     try { localStorage.setItem('ohome.excerptMd', on ? '1' : '0'); } catch { /* 무시 */ }
   };
   const markBox = useRef<HTMLDivElement>(null);
@@ -1114,6 +1269,36 @@ export function ExcerptCard({ paras: plain, source, fileName, title = '' }: { pa
       return to > from ? toggleMark(runs, from, to, m) : runs;
     }));
   };
+  /* 주석 (사용자 요청) — 드래그한 문장에 밑줄 + 내 생각 */
+  const startNote = () => {
+    const r = selRange();
+    if (!r) { toast('주석을 달 문장을 아래 글에서 드래그해 주세요'); return; }
+    const quote = (window.getSelection()?.toString() ?? '').replace(/\s+/g, ' ').trim();
+    setNoteEdit({ id: `n${Date.now().toString(36)}`, text: '', range: r, quote });
+  };
+  const saveNote = () => {
+    if (!noteEdit) return;
+    const text = noteEdit.text.trim();
+    if (!text) { toast('내 생각을 적어 주세요'); return; }
+    const { id, range } = noteEdit;
+    if (range) {
+      setParas(ps => ps.map((runs, i) => {
+        if (i < range.sp || i > range.ep) return runs;
+        const len = runs.reduce((n, x) => n + x.t.length, 0);
+        const from = i === range.sp ? range.so : 0, to = i === range.ep ? range.eo : len;
+        return to > from ? setNote(runs, from, to, id) : runs;
+      }));
+    }
+    setNoteText(m => ({ ...m, [id]: text }));
+    setNoteEdit(null);
+    window.getSelection()?.removeAllRanges();
+  };
+  const removeNote = (id: string) => {
+    setParas(ps => ps.map(runs => merge(runs.map(x => (x.n === id ? { ...x, n: undefined } : x)))));
+    setNoteText(m => { const n = { ...m }; delete n[id]; return n; });
+  };
+  const order = useMemo(() => noteOrder(paras).filter(id => noteText[id]), [paras, noteText]);
+  const quoteOf = (id: string) => paras.map(p => p.filter(x => x.n === id).map(x => x.t).join('')).filter(Boolean).join(' ');
   const toast = useToast();
   const { fonts, familyOf } = useFonts();
   const [st, setSt] = useState<CardStyle>(DEF);
@@ -1166,6 +1351,11 @@ export function ExcerptCard({ paras: plain, source, fileName, title = '' }: { pa
     }));
   }, [paged, pageN, paras, texts, talk, splitBy, aiSplit, splitKey]);
   const cur = Math.min(pageAt, pages.length - 1);
+  /** 그 장에 들어 있는 주석 (번호는 글 전체 차례) */
+  const notesOf = (ps: Run[][]): AnnNote[] => {
+    const ids = noteOrder(ps);
+    return order.filter(id => ids.includes(id)).map(id => ({ id, no: order.indexOf(id) + 1, text: noteText[id] }));
+  };
   /** k번째 장의 꾸밈 — 책 모양은 쪽수가 숫자면 장마다 하나씩 올린다 */
   const styleOf = (k: number): CardStyle => {
     const pg = st.book?.page ?? BOOK_DEF.page;
@@ -1175,6 +1365,8 @@ export function ExcerptCard({ paras: plain, source, fileName, title = '' }: { pa
 
   useEffect(() => { setSt(loadStyle()); setReady(true); }, []);
   const set = (p: Partial<CardStyle>) => setSt(s => { const n = { ...s, ...p }; saveStyle(n); return n; });
+  const ann = { ...ANN_DEF, ...st.ann };
+  const setAnn = (p: Partial<AnnConf>) => set({ ann: { ...ann, ...p } });
   const speakers = st.speakers ?? DEFAULT_SPEAKERS;
   const setSpeakers = (sp: Speaker[]) => set({ speakers: sp });
 
@@ -1184,7 +1376,7 @@ export function ExcerptCard({ paras: plain, source, fileName, title = '' }: { pa
     let alive = true;
     const c = document.createElement('canvas');
     const pg = pages[cur];
-    void draw(c, pg.paras, source, styleOf(cur), family, 1, pg.talk, title).then(() => {
+    void draw(c, pg.paras, source, styleOf(cur), family, 1, pg.talk, title, notesOf(pg.paras)).then(() => {
       // 다 그린 다음에 한 번에 옮긴다 — 그리는 도중의 빈 화면이 깜빡이지 않게
       const v = ref.current;
       if (!alive || !v) return;
@@ -1193,7 +1385,7 @@ export function ExcerptCard({ paras: plain, source, fileName, title = '' }: { pa
     });
     return () => { alive = false; };
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [ready, pages, cur, source, st, family, title]);
+  }, [ready, pages, cur, source, st, family, title, order, noteText]);
 
   const tw = { ...TW_DEF, ...st.tw };
   const setTw = (p: Partial<TweetConf>) => set({ tw: { ...tw, ...p } });
@@ -1254,7 +1446,7 @@ export function ExcerptCard({ paras: plain, source, fileName, title = '' }: { pa
     const imgs: string[] = [];
     for (let k = 0; k < pages.length; k++) {
       const c = document.createElement('canvas');
-      await draw(c, pages[k].paras, source, styleOf(k), family, 1, pages[k].talk, title);
+      await draw(c, pages[k].paras, source, styleOf(k), family, 1, pages[k].talk, title, notesOf(pages[k].paras));
       // 블로그에 넣기 좋게 1배(가로 1080px) JPEG — 2배 PNG는 코드가 너무 길어진다
       const flat = document.createElement('canvas');
       flat.width = c.width; flat.height = c.height;
@@ -1301,7 +1493,7 @@ export function ExcerptCard({ paras: plain, source, fileName, title = '' }: { pa
       const files: File[] = [];
       for (let k = 0; k < pages.length; k++) {
         const c = document.createElement('canvas');
-        await draw(c, pages[k].paras, source, styleOf(k), family, 2, pages[k].talk, title);
+        await draw(c, pages[k].paras, source, styleOf(k), family, 2, pages[k].talk, title, notesOf(pages[k].paras));
         const blob = await new Promise<Blob | null>(r => c.toBlob(r, 'image/png'));
         if (!blob) throw new Error('이미지를 만들지 못했습니다');
         files.push(new File([blob], pages.length > 1 ? `${base}-${k + 1}.png` : `${base}.png`, { type: 'image/png' }));
@@ -1394,6 +1586,8 @@ export function ExcerptCard({ paras: plain, source, fileName, title = '' }: { pa
               <span className="exc-hl" style={{ background: st.hl }}>형광펜</span>
             </button>
             <ColorField value={st.hl} onChange={hl => set({ hl })} />
+            <button type="button" className="exc-note-btn" onMouseDown={e => e.preventDefault()} onClick={startNote}
+              data-tip="드래그한 문장에 밑줄을 긋고 내 생각을 달아요">✎ 주석</button>
             <button type="button" className="ghost" onMouseDown={e => e.preventDefault()}
               onClick={() => setParas(fromPlain(md, true))} data-tip="꾸밈 모두 지우기">지우기</button>
             {mdFound && (
@@ -1408,12 +1602,68 @@ export function ExcerptCard({ paras: plain, source, fileName, title = '' }: { pa
               <p key={i} data-p={i}>
                 {runs.map((r, k) => (
                   <span key={k} style={{ fontWeight: r.b ? 700 : undefined, fontStyle: r.i ? 'italic' : undefined,
-                    background: r.h ? `linear-gradient(transparent 45%, ${st.hl}aa 45%)` : undefined }}>{r.t}</span>
+                    background: r.h ? `linear-gradient(transparent 45%, ${st.hl}aa 45%)` : undefined,
+                    ...(r.n && noteText[r.n] ? { textDecoration: 'underline', textDecorationColor: ann.color, textDecorationThickness: 2, textUnderlineOffset: 4 } : {}) }}>
+                    {r.t}{r.n && noteText[r.n] && runs[k + 1]?.n !== r.n && <sup className="exc-note-sup" style={{ color: ann.color }}>{order.indexOf(r.n) + 1}</sup>}
+                  </span>
                 ))}
               </p>
             ))}
           </div>
           <small>꾸밀 부분을 드래그하고 버튼을 눌러요 — 다시 누르면 꺼져요</small>
+          {/* 주석 쓰기 칸 */}
+          {noteEdit && (
+            <div className="exc-note-pop">
+              <div className="exc-note-q">주석 {noteEdit.range ? order.length + 1 : order.indexOf(noteEdit.id) + 1} · <q>{noteEdit.quote.length > 40 ? `${noteEdit.quote.slice(0, 40)}…` : noteEdit.quote}</q></div>
+              <textarea className="k-input" rows={3} autoFocus value={noteEdit.text} placeholder="이 문장에 대한 내 생각"
+                onChange={e => setNoteEdit(n => (n ? { ...n, text: e.target.value } : n))} />
+              <div className="exc-note-act">
+                <button type="button" className="btn btn-ghost" onClick={() => setNoteEdit(null)}>취소</button>
+                <button type="button" className="btn btn-dark" onClick={saveNote}>{noteEdit.range ? '달기' : '고치기'}</button>
+              </div>
+            </div>
+          )}
+          {/* 단 주석 목록 + 보이는 곳 · 모양 · 색 */}
+          {order.length > 0 && (
+            <div className="exc-notes">
+              {order.map((id, k) => (
+                <div key={id} className="exc-note-li">
+                  <em style={{ color: ann.color }}>{k + 1}</em>
+                  <span><b>{quoteOf(id)}</b><small>{noteText[id]}</small></span>
+                  <button type="button" onClick={() => setNoteEdit({ id, text: noteText[id], quote: quoteOf(id) })}>고치기</button>
+                  <button type="button" aria-label="주석 지우기" onClick={() => removeNote(id)}>✕</button>
+                </div>
+              ))}
+              <div className="exc-row">
+                <label>위치</label>
+                <div className="mini-seg">
+                  {([['foot', '아래에 모아서'], ['under', '문장 아래'], ['off', '숨기기']] as const).map(([k, l]) => (
+                    <button key={k} type="button" className={ann.mode === k ? 'on' : ''} onClick={() => setAnn({ mode: k })}>{l}</button>
+                  ))}
+                </div>
+              </div>
+              {ann.mode === 'under' && (
+                <div className="exc-row">
+                  <label>모양</label>
+                  <div className="mini-seg">
+                    <button type="button" className={ann.shape === 'arrow' ? 'on' : ''} onClick={() => setAnn({ shape: 'arrow' })}>↳ 들여쓴 한 줄</button>
+                    <button type="button" className={ann.shape === 'line' ? 'on' : ''} onClick={() => setAnn({ shape: 'line' })}>│ 가는 선</button>
+                  </div>
+                </div>
+              )}
+              <div className="exc-row">
+                <label>주석 색</label>
+                <div className="exc-note-sw">
+                  {ANN_SWATCHES.map(c => (
+                    <button key={c} type="button" aria-label={`색 ${c}`} className={ann.color.toLowerCase() === c ? 'on' : ''}
+                      style={{ background: c }} onClick={() => setAnn({ color: c })} />
+                  ))}
+                  <ColorField value={ann.color} onChange={color => setAnn({ color })} />
+                </div>
+              </div>
+              {st.kind && st.kind !== 'card' && <p className="exc-hint">주석은 「카드」 모양에서 보여요</p>}
+            </div>
+          )}
         </div>
         {/* 대사 말풍선 (사용자 요청) — 앞뒤가 따옴표인 문단마다 발화자와 붙는 쪽을 고른다 */}
         {isTweet && (
