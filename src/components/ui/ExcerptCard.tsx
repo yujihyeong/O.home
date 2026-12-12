@@ -1048,16 +1048,18 @@ async function draw(canvas: HTMLCanvasElement, paras0: Run[][], source: string, 
   const nSize = Math.round(st.size * 0.6), nLh = nSize * 1.6;
   const nFont = `${nSize}px ${family}`;
   const nIndent = ann.shape === 'arrow' ? nSize * 1.45 : nSize * 0.95;
-  // 문장 아래 — 주석이 끝나는 문단 바로 밑에 (같은 주석이 여러 문단에 걸치면 마지막 문단 밑)
-  const underAt: AnnNote[][] = paras.map(() => []);
+  // 문장 아래 — 밑줄 친 구간이 끝나는 「줄」 바로 밑에 (말풍선이면 말풍선 밑에)
+  const underAt: AnnNote[][][] = lines.map(ls => ls.map(() => []));
   if (noteOn && ann.mode === 'under') {
-    const last = new Map<string, number>();
-    paras.forEach((p, i) => p.forEach(x => { if (x.n && noById.has(x.n)) last.set(x.n, i); }));
-    for (const n of notes) { const i = last.get(n.id); if (i !== undefined) underAt[i].push(n); }
+    const last = new Map<string, [number, number]>();
+    lines.forEach((ls, i) => ls.forEach((l, j) => l.forEach(pc => { if (pc.r.n && noById.has(pc.r.n)) last.set(pc.r.n, [i, bub[i] ? ls.length - 1 : j]); })));
+    for (const n of notes) { const at = last.get(n.id); if (at) underAt[at[0]][at[1]].push(n); }
   }
   const nWrap = (t: string, w: number) => wrap(ctx, [{ t }], w, () => nFont);
-  const underLines = underAt.map(list => list.map(n => nWrap(n.text, textW - nIndent)));
-  const underH = (i: number) => underLines[i].reduce((h, ls) => h + nSize * 0.45 + ls.length * nLh, 0);
+  const nGap = nSize * 0.4;
+  const underLines = underAt.map(ls => ls.map(list => list.map(n => nWrap(n.text, textW - nIndent))));
+  const underOne = (i: number, j: number) => underLines[i][j].reduce((h, ls) => h + nGap + ls.length * nLh, 0) + (underLines[i][j].length && j < lines[i].length - 1 ? nGap * 1.6 : 0);
+  const underH = (i: number) => underLines[i].reduce((h, _l, j) => h + underOne(i, j), 0);
   const blockH = (i: number) => (bub[i] ? nameH + lines[i].length * lh + padY * 2 : lines[i].length * lh) + underH(i);
   // 말풍선끼리는 조금 더 붙여서 대화처럼
   const gapBefore = (i: number) => (i === 0 ? 0 : bub[i] && bub[i - 1] ? st.size * 0.5 : st.size * 0.9);
@@ -1151,9 +1153,10 @@ async function draw(canvas: HTMLCanvasElement, paras0: Run[][], source: string, 
   let y = textTop;
   const drawLine = (l: Piece[], textX: number, ink: string) => { paintLine(ctx, l, textX, y, lh, st.size, fontOf, st.hl, ink, nc); y += lh; };
   // 문장 아래 주석 한 덩이 — ↳ 또는 가는 선 + 작은 글씨
-  const drawUnder = (i: number) => {
-    underLines[i].forEach(ls => {
-      y += nSize * 0.45;
+  const drawUnder = (i: number, j: number) => {
+    if (!underLines[i][j].length) return;
+    underLines[i][j].forEach(ls => {
+      y += nGap;
       const top = y;
       ctx.save();
       ctx.font = nFont; ctx.fillStyle = st.color; ctx.globalAlpha = 0.8;
@@ -1166,12 +1169,13 @@ async function draw(canvas: HTMLCanvasElement, paras0: Run[][], source: string, 
         ctx.restore();
       }
     });
+    if (j < lines[i].length - 1) y += nGap * 1.6;
   };
   const lineW = (l: Piece[]) => l.reduce((n, pc) => { ctx.font = fontOf(pc.r); return n + ctx.measureText(pc.t).width; }, 0);
   lines.forEach((ls, i) => {
     y += gapBefore(i);
     const b = bub[i];
-    if (!b) { for (const l of ls) drawLine(l, textX, st.color); drawUnder(i); return; }
+    if (!b) { ls.forEach((l, j) => { drawLine(l, textX, st.color); drawUnder(i, j); }); return; }
     // 이름(말풍선 위) → 파스텔 말풍선 → 글
     const bw = Math.max(...ls.map(lineW), st.size) + padX * 2;
     const bx = b.side === 'r' ? textX + textW - bw : textX;
@@ -1192,7 +1196,7 @@ async function draw(canvas: HTMLCanvasElement, paras0: Run[][], source: string, 
     for (const l of ls) drawLine(l, bx + padX, '#2c2a2e');
     y += padY;
     ctx.shadowBlur = sh; ctx.shadowColor = 'rgba(0,0,0,.28)';
-    drawUnder(i);
+    ls.forEach((_l, j) => drawUnder(i, j));
   });
   ctx.font = small;
   ctx.globalAlpha = 0.75;
@@ -1224,6 +1228,35 @@ async function draw(canvas: HTMLCanvasElement, paras0: Run[][], source: string, 
       fy += nSize * 0.5;
     });
   }
+}
+
+/** 주석 미리보기 (사용자 요청) — 지금 고른 위치·모양·색으로 어떻게 보일지 작게 */
+function NotePreview({ items, ann, start = 1 }: { items: { q: string; t: string }[]; ann: AnnConf; start?: number }) {
+  if (ann.mode === 'off') return <div className="exc-np"><span className="exc-np-h">미리보기</span><p className="exc-np-off">주석을 숨겨서 원래 글만 보여요</p></div>;
+  const ul = { background: `linear-gradient(transparent 62%, ${ann.color}55 62%)` };
+  const hook = (
+    <svg className="exc-np-hook" viewBox="0 0 12 12" aria-hidden><path d="M2.5 1.5v5.2c0 1 .6 1.6 1.6 1.6H10M7.6 5.9 10 8.3l-2.4 2.4" fill="none" stroke={ann.color} strokeWidth="1.3" strokeLinecap="round" strokeLinejoin="round" /></svg>
+  );
+  return (
+    <div className="exc-np">
+      <span className="exc-np-h">미리보기</span>
+      {ann.mode === 'foot' ? (
+        <>
+          <p className="exc-np-body">{items.map((x, k) => <span key={k}><span style={ul}>{x.q || '…'}</span><sup style={{ color: ann.color }}>{circled(k + start)}</sup>{' '}</span>)}</p>
+          <div className="exc-np-foot">
+            {items.map((x, k) => <div key={k}><i style={{ background: ann.color }}>{k + start}</i><span>{x.t || '내 생각'}</span></div>)}
+          </div>
+        </>
+      ) : items.map((x, k) => (
+        <div key={k} className="exc-np-blk">
+          <p className="exc-np-body"><span style={ul}>{x.q || '…'}</span></p>
+          <div className={`exc-np-note ${ann.shape}`} style={ann.shape === 'line' ? { borderLeftColor: ann.color } : undefined}>
+            {ann.shape === 'arrow' && hook}<span>{x.t || '내 생각'}</span>
+          </div>
+        </div>
+      ))}
+    </div>
+  );
 }
 
 export function ExcerptCard({ paras: plain, source, fileName, title = '' }: { paras: string[]; source: string; fileName: string; title?: string }) {
@@ -1617,6 +1650,8 @@ export function ExcerptCard({ paras: plain, source, fileName, title = '' }: { pa
               <div className="exc-note-q">주석 {noteEdit.range ? order.length + 1 : order.indexOf(noteEdit.id) + 1} · <q>{noteEdit.quote.length > 40 ? `${noteEdit.quote.slice(0, 40)}…` : noteEdit.quote}</q></div>
               <textarea className="k-input" rows={3} autoFocus value={noteEdit.text} placeholder="이 문장에 대한 내 생각"
                 onChange={e => setNoteEdit(n => (n ? { ...n, text: e.target.value } : n))} />
+              <NotePreview start={noteEdit.range ? order.length + 1 : order.indexOf(noteEdit.id) + 1} ann={ann.mode === 'off' ? { ...ann, mode: 'under' } : ann}
+                items={[{ q: noteEdit.quote.length > 60 ? `${noteEdit.quote.slice(0, 60)}…` : noteEdit.quote, t: noteEdit.text }]} />
               <div className="exc-note-act">
                 <button type="button" className="btn btn-ghost" onClick={() => setNoteEdit(null)}>취소</button>
                 <button type="button" className="btn btn-dark" onClick={saveNote}>{noteEdit.range ? '달기' : '고치기'}</button>
@@ -1661,6 +1696,7 @@ export function ExcerptCard({ paras: plain, source, fileName, title = '' }: { pa
                   <ColorField value={ann.color} onChange={color => setAnn({ color })} />
                 </div>
               </div>
+              <NotePreview ann={ann} items={order.map(id => { const q = quoteOf(id); return { q: q.length > 60 ? `${q.slice(0, 60)}…` : q, t: noteText[id] }; })} />
               {st.kind && st.kind !== 'card' && <p className="exc-hint">주석은 「카드」 모양에서 보여요</p>}
             </div>
           )}
