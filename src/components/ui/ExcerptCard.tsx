@@ -1045,7 +1045,41 @@ async function draw(canvas: HTMLCanvasElement, paras0: Run[][], source: string, 
   const padX = st.size * 0.62, padY = st.size * 0.34;
   const nameSize = Math.round(st.size * 0.62), nameH = nameSize * 1.5;
   const bubMax = textW * 0.8;
-  const lines = paras.map((p, i) => (bub[i] ? wrap(ctx, stripQuotes(p), bubMax - padX * 2, fontOf) : wrap(ctx, p, textW, fontOf)));
+  // 문장 아래 주석 — 밑줄 친 문장이 끝나는 곳에서 줄을 끊고(주석 → 다음 문장은 새 줄), 주석은 그 줄 밑에
+  const underMode = noteOn && ann.mode === 'under';
+  const noteLine = new Map<string, [number, number]>();
+  const sentCuts = (p: Run[]) => {
+    const flat = p.map(r => r.t).join('');
+    const ends: { id: string; at: number }[] = [];
+    let pos = 0;
+    p.forEach((r, k) => { pos += r.t.length; if (r.n && noById.has(r.n) && p[k + 1]?.n !== r.n) ends.push({ id: r.n, at: pos }); });
+    const CLOSE = /["'”’」』)\]]/;
+    return ends.map(({ id, at }) => {
+      let c = at;
+      if (!/[.!?…。~]["'”’」』)\]]*\s*$/.test(flat.slice(0, at))) {
+        const m = /[.!?…。~]+/g; m.lastIndex = at;
+        const x = m.exec(flat);
+        c = x ? x.index + x[0].length : flat.length;
+      }
+      while (c < flat.length && CLOSE.test(flat[c])) c++;
+      return { id, at: c };
+    });
+  };
+  const lines = paras.map((p, i) => {
+    if (bub[i]) return wrap(ctx, stripQuotes(p), bubMax - padX * 2, fontOf);
+    if (!underMode) return wrap(ctx, p, textW, fontOf);
+    const len = p.reduce((n, r) => n + r.t.length, 0);
+    const cuts = sentCuts(p);
+    const pts = [...new Set([0, ...cuts.map(c => c.at), len])].sort((a, b) => a - b);
+    const out: Piece[][] = [];
+    for (let k = 0; k < pts.length - 1; k++) {
+      const seg = sliceRuns(p, pts[k], pts[k + 1]);
+      if (!seg.some(r => r.t.trim())) continue;
+      out.push(...wrap(ctx, seg, textW, fontOf));
+      for (const c of cuts) if (c.at > pts[k] && c.at <= pts[k + 1]) noteLine.set(c.id, [i, out.length - 1]);
+    }
+    return out.length ? out : wrap(ctx, p, textW, fontOf);
+  });
   // 주석 글 — 작은 글씨
   const nSize = Math.round(st.size * 0.6), nLh = nSize * 1.6;
   const nFont = `${nSize}px ${family}`;
@@ -1055,7 +1089,7 @@ async function draw(canvas: HTMLCanvasElement, paras0: Run[][], source: string, 
   if (noteOn && ann.mode === 'under') {
     const last = new Map<string, [number, number]>();
     lines.forEach((ls, i) => ls.forEach((l, j) => l.forEach(pc => { if (pc.r.n && noById.has(pc.r.n)) last.set(pc.r.n, [i, bub[i] ? ls.length - 1 : j]); })));
-    for (const n of notes) { const at = last.get(n.id); if (at) underAt[at[0]][at[1]].push(n); }
+    for (const n of notes) { const at = noteLine.get(n.id) ?? last.get(n.id); if (at) underAt[at[0]][at[1]].push(n); }
   }
   const nWrap = (t: string, w: number) => wrap(ctx, [{ t }], w, () => nFont);
   const nGap = nSize * 0.4;
