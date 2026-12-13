@@ -1070,7 +1070,11 @@ async function draw(canvas: HTMLCanvasElement, paras0: Run[][], source: string, 
     if (!underMode) return wrap(ctx, p, textW, fontOf);
     const len = p.reduce((n, r) => n + r.t.length, 0);
     const cuts = sentCuts(p);
-    const pts = [...new Set([0, ...cuts.map(c => c.at), len])].sort((a, b) => a - b);
+    // 밑줄 친 부분이 시작하는 곳에서도 끊어 — 주석 단 문장은 새 줄 맨 앞부터
+    const starts: number[] = [];
+    let at = 0;
+    p.forEach((r, k) => { if (r.n && noById.has(r.n) && p[k - 1]?.n !== r.n) starts.push(at); at += r.t.length; });
+    const pts = [...new Set([0, ...starts, ...cuts.map(c => c.at), len])].sort((a, b) => a - b);
     const out: Piece[][] = [];
     for (let k = 0; k < pts.length - 1; k++) {
       const seg = sliceRuns(p, pts[k], pts[k + 1]);
