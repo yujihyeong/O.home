@@ -34,7 +34,7 @@ export type InfoTemplate = 'classic' | 'block' | 'night';
 export const INFO_TEMPLATES: { id: InfoTemplate; label: string }[] = [
   { id: 'classic', label: '기본' },
   { id: 'block', label: '카드 블록' },
-  { id: 'night', label: '밤하늘' },
+  { id: 'night', label: '하늘' },
 ];
 
 export interface InfoDoc {

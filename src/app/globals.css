@@ -4131,3 +4131,29 @@ html[data-scene="night"] .lcs-widget{--lcs-a:#e0444f;--lcs-b:#9b1f3a;--lcs-c:#1f
   .in-it{grid-template-columns:1fr;gap:4px}
   .in-ttl{font-size:calc(40px*var(--fs,1))}
 }
+/* 밤하늘 인포 — 낮 장면에서는 아침 하늘 (같은 구조, 밝은 색) */
+.if-card.in-card{transition:background .8s ease,color .8s ease}
+html[data-scene="day"] .if-card.in-card{--ac:#4f64a8;--gold:#c0863a;--mut:#8b90a6;--bd:rgba(42,52,96,.1);--txt:#3a4160;
+  background:linear-gradient(180deg,#d9e6f5 0%,#eef1f4 42%,#faf5ec 100%);color:#2a3150;
+  box-shadow:0 30px 60px -28px rgba(70,90,140,.35),inset 0 0 0 1px rgba(255,255,255,.7)}
+html[data-scene="day"] .if-card.in-card::before{background-image:radial-gradient(1.2px 1.2px at 18% 22%,#fff 50%,transparent 51%),radial-gradient(1px 1px at 33% 64%,#ffffffcc 50%,transparent 51%),radial-gradient(1.4px 1.4px at 64% 82%,#fff 50%,transparent 51%),radial-gradient(1px 1px at 9% 90%,#ffffffcc 50%,transparent 51%)}
+html[data-scene="day"] .if-card.in-card::after{width:300px;height:300px;right:-100px;top:-110px;background:radial-gradient(circle,rgba(255,214,150,.55),rgba(255,226,180,.18) 45%,transparent 68%)}
+html[data-scene="day"] .in-lg,html[data-scene="day"] .in-ttl,html[data-scene="day"] .in-st.on span{color:#26304f}
+html[data-scene="day"] .in-sky polyline{stroke:rgba(79,100,168,.3)}
+html[data-scene="day"] .in-st i{background:#aab2cc}
+html[data-scene="day"] .in-st:hover i{background:#7d88b0}
+html[data-scene="day"] .in-st.on i{background:#f2b45c;box-shadow:0 0 0 4px rgba(242,180,92,.2),0 0 16px 5px rgba(255,190,100,.55)}
+html[data-scene="day"] .in-ttl::after{background:linear-gradient(90deg,rgba(79,100,168,.35),transparent)}
+html[data-scene="day"] .in-orb .ib-av.in-av{background:#e4e9f3}
+html[data-scene="day"] .in-orb .c{stroke:rgba(79,100,168,.22)}
+html[data-scene="day"] .in-orb .e{stroke:rgba(192,134,58,.45)}
+html[data-scene="day"] .in-panel{background:linear-gradient(160deg,rgba(255,255,255,.75),rgba(255,255,255,.4));border-color:rgba(255,255,255,.9);box-shadow:0 10px 30px -18px rgba(70,90,140,.35)}
+html[data-scene="day"] .in-it,html[data-scene="day"] .in-ng,html[data-scene="day"] .in-gen{border-bottom-color:rgba(42,52,96,.12)}
+html[data-scene="day"] .in-it .v i{color:rgba(42,52,96,.25)}
+html[data-scene="day"] .in-it .v a{border-bottom-color:rgba(79,100,168,.35)}
+html[data-scene="day"] .in-lead{color:#6c728c}
+html[data-scene="day"] .in-lead b{color:#26304f}
+html[data-scene="day"] .in-dm img,html[data-scene="day"] .in-dm-empty{background:#e4e9f3;box-shadow:0 0 0 1px rgba(255,255,255,.8),0 14px 30px -14px rgba(60,80,130,.45)}
+html[data-scene="day"] .in-dm.open:hover img{box-shadow:0 0 0 1px rgba(79,100,168,.35),0 18px 36px -14px rgba(60,80,130,.5)}
+html[data-scene="day"] .in-ft{color:#a3a8bd}
+html[data-scene="day"] .in-tag{color:#767c96}

@@ -506,7 +506,7 @@ function BlockCard({ doc, editing, set }: { doc: InfoDoc; editing: boolean; set:
         </div>
       </div>
       {editing && doc.template === 'night' && (
-        <p className="if-hint ib-night-hint">밤하늘 템플릿 — 칸은 여기서 채우고, 저장하면 밤하늘 모양으로 보여요 (PROFILE · NG · LIST · DREAM 별자리 메뉴)</p>
+        <p className="if-hint ib-night-hint">하늘 템플릿 — 칸은 여기서 채우고, 저장하면 하늘 모양으로 보여요. 낮엔 아침 하늘, 밤엔 밤하늘 (PROFILE · NG · LIST · DREAM 별자리 메뉴)</p>
       )}
 
       {(editing || hasInfo) && (
