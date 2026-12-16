@@ -14,7 +14,6 @@ import { createPortal } from 'react-dom';
 import { useAuth } from '@/lib/auth';
 import { useInfo, InfoDoc, normInfo, handleOf, profileUrl, hrefOf, INFO_TEMPLATES, INFO_PLATFORMS, INFO_AGES, INFO_COUPLINGS, INFO_TASTES, INFO_ACCOUNT } from '@/lib/infoStore';
 import { putBlob, useBlobUrl } from '@/lib/blobStore';
-import { useSiteSettings } from '@/lib/siteStore';
 import { useToast } from '@/components/ui/Toast';
 
 /** 사진 주소 — 사이트에 든 그림(/…)은 그대로, 올린 사진은 저장소에서 */
@@ -690,12 +689,17 @@ function BlockCard({ doc, editing, set }: { doc: InfoDoc; editing: boolean; set:
   );
 }
 
-/** 하늘 템플릿 왼쪽 위 — 글자 대신 사이트 파비콘 (사용자 확정 A안). 디자인 탭에서 바꾼 게 있으면 그것 */
+/** 하늘 템플릿 왼쪽 위 — 글자 대신 그림 (사용자 확정 A안 자리) */
 function InFav() {
-  const [site] = useSiteSettings();
-  const url = useBlobUrl(site.favicon);
-  // eslint-disable-next-line @next/next/no-img-element
-  return <img className="in-fav" src={url || '/favicon-heart.svg?v=1'} alt="" draggable={false} />;
+  // 사용자 요청 — 낮엔 1번, 밤엔 2번 그림 (장면에 따라 CSS로 한쪽만)
+  return (
+    <span className="in-logo">
+      {/* eslint-disable-next-line @next/next/no-img-element */}
+      <img className="if-day" src="/info/logo-day.png" alt="" draggable={false} />
+      {/* eslint-disable-next-line @next/next/no-img-element */}
+      <img className="if-night" src="/info/logo-night.png" alt="" draggable={false} />
+    </span>
+  );
 }
 
 /** 캐릭터 칸 나누기 — 쉼표·슬래시로 나누되, 괄호 안은 나누지 않는다 (사용자 요청: 「에덴(예냐이, 예준이)」는 하나) */
