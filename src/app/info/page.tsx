@@ -376,13 +376,13 @@ function ClassicCard({ doc, editing, set }: { doc: InfoDoc; editing: boolean; se
 
 
 /** 동그란 프로필 — 편집 중엔 눌러서 이미지 고르기 (정사각형으로 자르기) */
-function Avatar({ img, editing, onSet }: { img: string | null; editing: boolean; onSet: (ref: string | null) => void }) {
+function Avatar({ img, editing, onSet, cls = '' }: { img: string | null; editing: boolean; onSet: (ref: string | null) => void; cls?: string }) {
   const toast = useToast();
   const src = usePic(img);
   const fileRef = useRef<HTMLInputElement>(null);
   const [busy, setBusy] = useState(false);
   return (
-    <div className={`ib-av ${editing ? 'edit' : ''}`} onClick={() => { if (editing && !busy) fileRef.current?.click(); }}>
+    <div className={`ib-av ${cls} ${editing ? 'edit' : ''}`} onClick={() => { if (editing && !busy) fileRef.current?.click(); }}>
       {/* eslint-disable-next-line @next/next/no-img-element */}
       {src ? <img src={src} alt="" draggable={false} /> : editing && <span>{busy ? '…' : '＋'}</span>}
       {editing && img && (
@@ -399,6 +399,23 @@ function Avatar({ img, editing, onSet }: { img: string | null; editing: boolean;
           }} />
       )}
     </div>
+  );
+}
+
+/** 낮 · 밤 프로필 (사용자 요청) — 밤 사진이 있으면 밤 장면에서 그걸, 없으면 낮 사진을 그대로 */
+function DnAvatar({ doc, editing, set, cls }: { doc: InfoDoc; editing: boolean; set: (p: Partial<InfoDoc>) => void; cls?: string }) {
+  if (editing) return (
+    <div className="ib-dn">
+      <label><Avatar img={doc.avatar} editing onSet={ref => set({ avatar: ref })} cls={cls} /><small>☀ 낮</small></label>
+      <label><Avatar img={doc.avatarNight} editing onSet={ref => set({ avatarNight: ref })} cls={cls} /><small>☾ 밤</small></label>
+    </div>
+  );
+  if (!doc.avatarNight) return <Avatar img={doc.avatar} editing={false} onSet={() => {}} cls={cls} />;
+  return (
+    <>
+      <span className="if-day"><Avatar img={doc.avatar} editing={false} onSet={() => {}} cls={cls} /></span>
+      <span className="if-night"><Avatar img={doc.avatarNight} editing={false} onSet={() => {}} cls={cls} /></span>
+    </>
   );
 }
 
@@ -432,6 +449,7 @@ function Sec({ title, hint, children }: { title: string; hint?: React.ReactNode;
 
 /** 고른 템플릿으로 그린다 — 내용(칸)은 둘이 함께 쓴다 */
 function InfoCard(props: { doc: InfoDoc; editing: boolean; set: (p: Partial<InfoDoc>) => void }) {
+  if (props.doc.template === 'night') return props.editing ? <BlockCard {...props} /> : <NightCard doc={props.doc} />;
   return props.doc.template === 'block' ? <BlockCard {...props} /> : <ClassicCard {...props} />;
 }
 
@@ -465,7 +483,7 @@ function BlockCard({ doc, editing, set }: { doc: InfoDoc; editing: boolean; set:
     <article className={`if-card ib-card ${editing ? 'editing' : ''}`}>
       {/* 프로필 — 동그란 이미지 · 닉네임 · 아이디(링크) */}
       <div className="ib-head">
-        <Avatar img={doc.avatar} editing={editing} onSet={ref => set({ avatar: ref })} />
+        <DnAvatar doc={doc} editing={editing} set={set} />
         <div className="ib-who">
           {editing
             ? <input className="if-in ib-nick" value={doc.nick} placeholder="닉네임" onChange={e => set({ nick: e.target.value })} />
@@ -474,6 +492,9 @@ function BlockCard({ doc, editing, set }: { doc: InfoDoc; editing: boolean; set:
             ? (<>
               <div className="if-id"><span>@ <input className="if-in" value={doc.uid} placeholder="아이디" onChange={e => set({ uid: e.target.value.replace(/^@\s*/, '') })} /></span></div>
               <div className="if-id-link"><input className="if-in" value={doc.uidLink} placeholder="아이디를 누르면 갈 주소 (비우면 링크 없음)" onChange={e => set({ uidLink: e.target.value })} /></div>
+              {doc.template === 'night' && (
+                <div className="if-id-link"><input className="if-in" value={doc.tagline} maxLength={40} placeholder="아이디 밑 한 줄 (예: open for DM · 비우면 안 보여요)" onChange={e => set({ tagline: e.target.value })} /></div>
+              )}
             </>)
             : doc.uid.trim() && (
               <div className="if-id">
@@ -484,6 +505,9 @@ function BlockCard({ doc, editing, set }: { doc: InfoDoc; editing: boolean; set:
             )}
         </div>
       </div>
+      {editing && doc.template === 'night' && (
+        <p className="if-hint ib-night-hint">밤하늘 템플릿 — 칸은 여기서 채우고, 저장하면 밤하늘 모양으로 보여요 (PROFILE · NG · LIST · DREAM 별자리 메뉴)</p>
+      )}
 
       {(editing || hasInfo) && (
         <Sec title="INFO">
@@ -647,6 +671,155 @@ function BlockCard({ doc, editing, set }: { doc: InfoDoc; editing: boolean; set:
   );
 }
 
+/** 페어명 — 「&」나 「×」만 금빛으로 (밤하늘) */
+function NightPair({ name }: { name: string }) {
+  return <>{name.split(/\s*([&×xX])\s*/).map((t, i) => (i % 2 ? <em key={i}> × </em> : <React.Fragment key={i}>{t}</React.Fragment>))}</>;
+}
+
+/** 드림 사진 (밤하늘) — 한 줄에 하나, 누르면 글 */
+function NightDream({ img, name, onOpen }: { img: string | null; name: string; onOpen?: () => void }) {
+  const src = usePic(img);
+  return (
+    <div className={`in-dm ${onOpen ? 'open' : ''}`} role={onOpen ? 'button' : undefined} tabIndex={onOpen ? 0 : undefined}
+      onClick={onOpen} onKeyDown={e => { if (onOpen && (e.key === 'Enter' || e.key === ' ')) { e.preventDefault(); onOpen(); } }}>
+      {/* eslint-disable-next-line @next/next/no-img-element */}
+      {src ? <img src={src} alt="" draggable={false} /> : <span className="in-dm-empty" />}
+      {name.trim() && <p><NightPair name={name} /></p>}
+    </div>
+  );
+}
+
+/**
+ * 밤하늘 템플릿 (사용자 확정 시안) — 별자리 메뉴(PROFILE · NG · LIST · DREAM)를 누르면 아래가 바뀐다.
+ * PROFILE: 행성 고리 사진 · 이름 · 아이디 · 한 줄 · 성별/연령/커플링/성향 · 플랫폼/공지/계정/플레이/ETC.
+ * 늘 어두운 밤 카드 — 프로필 사진만 홈의 낮/밤 장면을 따른다.
+ */
+function NightCard({ doc }: { doc: InfoDoc }) {
+  useEffect(() => {
+    if (document.getElementById('in-font')) return;
+    const l = document.createElement('link');
+    l.id = 'in-font'; l.rel = 'stylesheet';
+    l.href = 'https://fonts.googleapis.com/css2?family=Cormorant+Garamond:ital,wght@0,400;0,500;1,300;1,400&family=JetBrains+Mono:wght@400;500&display=swap';
+    document.head.appendChild(l);
+  }, []);
+  const [pop, setPop] = useState<number | null>(null);
+  useEffect(() => {
+    if (pop === null) return;
+    const k = (e: KeyboardEvent) => { if (e.key === 'Escape') setPop(null); };
+    window.addEventListener('keydown', k);
+    return () => window.removeEventListener('keydown', k);
+  }, [pop]);
+  const notice = linesOf(doc.notice), ng = linesOf(doc.ng);
+  const list = doc.list.filter(a => a.genre.trim() || a.char.trim());
+  // 같은 장르끼리 묶는다 — 캐릭터 칸에 쉼표·슬래시로 여럿 적어도 나눠서
+  const groups: { genre: string; names: string[] }[] = [];
+  for (const a of list) {
+    const g = a.genre.trim();
+    let row = groups.find(x => x.genre === g);
+    if (!row) { row = { genre: g, names: [] }; groups.push(row); }
+    row.names.push(...a.char.split(/[,，/·]/).map(t => t.trim()).filter(Boolean));
+  }
+  const pairs = doc.pairs.map((p, i) => ({ ...p, i })).filter(p => p.img || p.name.trim());
+  const plays = doc.plays.filter(a => a.maker.trim() || a.char.trim());
+  const etc = doc.etc.filter(a => handleOf(a.handle));
+  const tabs = (['PROFILE', 'NG', 'LIST', 'DREAM'] as const).filter(t =>
+    t === 'PROFILE' || (t === 'NG' ? ng.length > 0 : t === 'LIST' ? groups.length > 0 || !!doc.listNote.trim() : pairs.length > 0));
+  const [tab, setTab] = useState<string>('PROFILE');
+  const cur = tabs.includes(tab as never) ? tab : 'PROFILE';
+  const [open, setOpen] = useState<Record<string, boolean>>({});
+  const quad = [doc.gender.trim(), doc.age, doc.couplings.join('·'), doc.taste].filter(Boolean);
+  const popPair = pop !== null ? doc.pairs[pop] : null;
+  // 별자리 — 고르게 놓고 위아래로 엇갈리게
+  const pts = tabs.map((_, i) => [tabs.length === 1 ? 50 : 10 + (80 * i) / (tabs.length - 1), i % 2 ? 26 : 64] as const);
+  const title = cur.charAt(0) + cur.slice(1).toLowerCase();
+  return (
+    <article className="if-card in-card">
+      <div className="in-bar"><span className="in-lg">O<b>.</b>home</span><span className="in-tag">INFORMATION</span></div>
+      {tabs.length > 1 && (
+        <nav className="in-sky" aria-label="인포 메뉴">
+          <svg viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden>
+            <polyline points={pts.map(([x, y]) => `${x},${y}`).join(' ')} />
+          </svg>
+          {tabs.map((t, i) => (
+            <button key={t} type="button" className={`in-st ${cur === t ? 'on' : ''}`} aria-pressed={cur === t}
+              style={{ left: `${pts[i][0]}%`, top: `${pts[i][1]}%` }} onClick={() => setTab(t)}>
+              <i /><span>{t}</span>
+            </button>
+          ))}
+        </nav>
+      )}
+      <h2 className="in-ttl">{title}</h2>
+
+      {cur === 'PROFILE' && (<>
+        <div className="in-orb">
+          <DnAvatar doc={doc} editing={false} set={() => {}} cls="in-av" />
+          <svg viewBox="0 0 150 150" aria-hidden><circle cx="75" cy="75" r="72" className="c" /><ellipse cx="75" cy="75" rx="74" ry="26" className="e" transform="rotate(-18 75 75)" /><circle cx="141" cy="56" r="2.6" className="d" /></svg>
+        </div>
+        <div className="in-who">
+          {doc.nick.trim() && <b>{doc.nick}</b>}
+          {doc.uid.trim() && (hrefOf(doc.uidLink)
+            ? <a href={hrefOf(doc.uidLink)} target="_blank" rel="noopener noreferrer">@{doc.uid}</a>
+            : <div>@{doc.uid}</div>)}
+          {doc.tagline.trim() && <em>— {doc.tagline.trim()}</em>}
+        </div>
+        {quad.length > 0 && <div className="in-quad" style={{ gridTemplateColumns: `repeat(${quad.length},1fr)` }}>{quad.map((q, i) => <span key={i}>{q}</span>)}</div>}
+        {(doc.platforms.length > 0 || notice.length > 0 || doc.account.length > 0 || plays.length > 0 || etc.length > 0) && (
+          <div className="in-panel">
+            {doc.platforms.length > 0 && <div className="in-it"><div className="k">Platform</div><div className="v">{doc.platforms.map((p, i) => <React.Fragment key={p}>{i > 0 && <i>/</i>}{p}</React.Fragment>)}</div></div>}
+            {notice.length > 0 && <div className="in-it"><div className="k">Notice</div><div className="v">{notice.map((l, i) => <p key={i}><span className="sp">✦</span>{l}</p>)}</div></div>}
+            {doc.account.length > 0 && <div className="in-it"><div className="k">Account</div><div className="v">{doc.account.map((a, i) => <React.Fragment key={a}>{i > 0 && <i>·</i>}{a}</React.Fragment>)}</div></div>}
+            {plays.length > 0 && <div className="in-it"><div className="k">Playing</div><div className="v">{plays.map((a, i) => <p key={i}>{a.maker && <span className="dim">@{a.maker}</span>}{a.char}</p>)}</div></div>}
+            {etc.length > 0 && <div className="in-it"><div className="k">Etc.</div><div className="v">{etc.map((a, i) => (
+              <p key={i}><a href={profileUrl(a.handle)} target="_blank" rel="noopener noreferrer">@{handleOf(a.handle)}</a>{a.desc.trim() && <span className="dim"> {a.desc}</span>}</p>
+            ))}</div></div>}
+          </div>
+        )}
+      </>)}
+
+      {cur === 'NG' && (
+        <div className="in-panel">{ng.map((l, i) => <div key={i} className="in-ng"><i>✕</i>{l}</div>)}</div>
+      )}
+
+      {cur === 'LIST' && (
+        <div className="in-panel">
+          {doc.listNote.trim() && <div className="in-lead"><BoldText text={doc.listNote} /></div>}
+          {groups.map(g => {
+            const on = !!open[g.genre];
+            return (
+              <div key={g.genre} className={`in-gen ${on ? 'open' : ''}`}>
+                <button type="button" className="hd" aria-expanded={on} onClick={() => setOpen(o => ({ ...o, [g.genre]: !on }))}>
+                  <b>{g.genre || '—'}</b><small>{g.names.length}</small>
+                  <svg viewBox="0 0 12 12" aria-hidden><path d="M4 2.5 7.5 6 4 9.5" /></svg>
+                </button>
+                {on && <div className="nm">{g.names.map((n, i) => <span key={i}>{n}</span>)}</div>}
+              </div>
+            );
+          })}
+        </div>
+      )}
+
+      {cur === 'DREAM' && (
+        <div className="in-dreams">
+          {pairs.map(p => <NightDream key={p.i} img={p.img} name={p.name} onOpen={p.desc.trim() ? () => setPop(p.i) : undefined} />)}
+        </div>
+      )}
+
+      <div className="in-ft">everlasting.you</div>
+
+      {popPair && createPortal(
+        <div className="if-pop in-pop" role="dialog" aria-modal="true" onClick={() => setPop(null)}>
+          <div className="if-pop-box" onClick={e => e.stopPropagation()}>
+            <button type="button" className="if-pop-x" aria-label="닫기" onClick={() => setPop(null)}>✕</button>
+            {popPair.name.trim() && <div className="if-pn"><NightPair name={popPair.name} /></div>}
+            <div className="if-pop-body"><BoldText text={popPair.desc} /></div>
+          </div>
+        </div>,
+        document.body,
+      )}
+    </article>
+  );
+}
+
 export default function InfoPage() {
   const { isAdmin } = useAuth();
   const toast = useToast();
@@ -670,7 +843,7 @@ export default function InfoPage() {
     toast('저장되었습니다');
   };
 
-  const empty = !doc.avatar && !doc.nick.trim() && !doc.uid.trim() && !doc.gender.trim() && !doc.age && !doc.couplings.length && !doc.taste
+  const empty = !doc.avatar && !doc.avatarNight && !doc.nick.trim() && !doc.uid.trim() && !doc.gender.trim() && !doc.age && !doc.couplings.length && !doc.taste
     && !doc.platforms.length && !doc.notice.trim() && !doc.ng.trim() && !doc.account.length
     && !doc.list.some(a => a.genre.trim() || a.char.trim()) && !doc.listNote.trim()
     && !doc.pairs.some(p => p.img || p.name.trim()) && !doc.etc.some(a => handleOf(a.handle))
