@@ -671,6 +671,20 @@ function BlockCard({ doc, editing, set }: { doc: InfoDoc; editing: boolean; set:
   );
 }
 
+/** 캐릭터 칸 나누기 — 쉼표·슬래시로 나누되, 괄호 안은 나누지 않는다 (사용자 요청: 「에덴(예냐이, 예준이)」는 하나) */
+function splitNames(raw: string): string[] {
+  const out: string[] = [];
+  let depth = 0, cur = '';
+  for (const ch of raw) {
+    if ('(（[［'.includes(ch)) depth++;
+    else if (')）]］'.includes(ch)) depth = Math.max(0, depth - 1);
+    if (depth === 0 && ',，/·'.includes(ch)) { out.push(cur); cur = ''; continue; }
+    cur += ch;
+  }
+  out.push(cur);
+  return out.map(t => t.trim()).filter(Boolean);
+}
+
 /** 페어명 — 「&」나 「×」만 금빛으로 (밤하늘) */
 function NightPair({ name }: { name: string }) {
   return <>{name.split(/\s*([&×xX])\s*/).map((t, i) => (i % 2 ? <em key={i}> × </em> : <React.Fragment key={i}>{t}</React.Fragment>))}</>;
@@ -717,7 +731,7 @@ function NightCard({ doc }: { doc: InfoDoc }) {
     const g = a.genre.trim();
     let row = groups.find(x => x.genre === g);
     if (!row) { row = { genre: g, names: [] }; groups.push(row); }
-    row.names.push(...a.char.split(/[,，/·]/).map(t => t.trim()).filter(Boolean));
+    row.names.push(...splitNames(a.char));
   }
   const pairs = doc.pairs.map((p, i) => ({ ...p, i })).filter(p => p.img || p.name.trim());
   const plays = doc.plays.filter(a => a.maker.trim() || a.char.trim());

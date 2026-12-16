@@ -4157,3 +4157,7 @@ html[data-scene="day"] .in-dm img,html[data-scene="day"] .in-dm-empty{background
 html[data-scene="day"] .in-dm.open:hover img{box-shadow:0 0 0 1px rgba(79,100,168,.35),0 18px 36px -14px rgba(60,80,130,.5)}
 html[data-scene="day"] .in-ft{color:#a3a8bd}
 html[data-scene="day"] .in-tag{color:#767c96}
+/* 별자리 점이 선 위에 — 점만 좌표 가운데, 글씨는 점 아래로 */
+.in-st{width:30px;height:30px;padding:0;display:flex;align-items:center;justify-content:center}
+.in-st i{margin:0}
+.in-st span{position:absolute;top:100%;left:50%;transform:translateX(-50%);margin-top:-4px;white-space:nowrap}
