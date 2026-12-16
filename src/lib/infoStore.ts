@@ -65,6 +65,8 @@ export interface InfoDoc {
   list: InfoListRow[];
   /** LIST 맨 위에 따로 쓰는 글 (사용자 요청) */
   listNote: string;
+  /** DREAM 맨 위에 따로 쓰는 글 (하늘 템플릿, 사용자 요청) */
+  dreamNote: string;
   /** NG — 줄글, 줄마다 앞에 ✕ (예전에는 항목 배열이었다) */
   ng: string;
   /** DREAM — 이미지 + 커플명, 누르면 글 팝업 (예전 PAIR) */
@@ -89,7 +91,7 @@ const one = (all: string[], v: unknown) => (typeof v === 'string' && all.include
 
 export const EMPTY_INFO: InfoDoc = {
   template: 'classic', avatar: null, avatarNight: null, tagline: '', nick: '', uid: '', uidLink: '', gender: '', age: '', couplings: [], taste: '',
-  platforms: [], notice: '', account: [], list: [], listNote: '', ng: '',
+  platforms: [], notice: '', account: [], list: [], listNote: '', dreamNote: '', ng: '',
   pairs: [{ img: null, name: '', desc: '' }, { img: null, name: '', desc: '' }],
   plays: [],
   etc: [],
@@ -115,6 +117,7 @@ export function normInfo(raw: Partial<InfoDoc> | null | undefined): InfoDoc {
     notice: typeof r.notice === 'string' ? r.notice : '',
     account: pick(INFO_ACCOUNT, r.account),
     listNote: typeof r.listNote === 'string' ? r.listNote : '',
+    dreamNote: typeof r.dreamNote === 'string' ? r.dreamNote : '',
     // 예전에는 글 한 칸이었다 — 줄마다 캐릭터 칸으로 옮긴다
     list: typeof r.list === 'string'
       ? (r.list as string).split('\n').map(l => l.trim()).filter(Boolean).map(char => ({ genre: '', char }))
