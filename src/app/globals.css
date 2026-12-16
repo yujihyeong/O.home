@@ -4051,7 +4051,7 @@ html[data-scene="night"] .lcs-widget{--lcs-a:#e0444f;--lcs-b:#9b1f3a;--lcs-c:#1f
 
 /* ===== 인포 · 밤하늘 템플릿 (사용자 확정 시안) — 늘 어두운 밤 카드, 별자리 메뉴 ===== */
 .ib-dn{display:flex;gap:14px}
-.ib-dn label{display:flex;flex-direction:column;align-items:center;gap:5px}
+.ib-dn .ib-dn-it{display:flex;flex-direction:column;align-items:center;gap:5px}
 .ib-dn small{font-size:calc(10.5px*var(--fs,1));color:var(--if-sub)}
 .ib-night-hint{margin:12px 0 0;font-size:calc(11.5px*var(--fs,1))}
 .if-card.in-card{--ac:#c9d3ff;--gold:#e9d6a6;--mut:#7f85a3;--bd:rgba(255,255,255,.08);--txt:#dfe2f0;
