@@ -14,6 +14,7 @@ import { createPortal } from 'react-dom';
 import { useAuth } from '@/lib/auth';
 import { useInfo, InfoDoc, normInfo, handleOf, profileUrl, hrefOf, INFO_TEMPLATES, INFO_PLATFORMS, INFO_AGES, INFO_COUPLINGS, INFO_TASTES, INFO_ACCOUNT } from '@/lib/infoStore';
 import { putBlob, useBlobUrl } from '@/lib/blobStore';
+import { useSiteSettings } from '@/lib/siteStore';
 import { useToast } from '@/components/ui/Toast';
 
 /** 사진 주소 — 사이트에 든 그림(/…)은 그대로, 올린 사진은 저장소에서 */
@@ -689,6 +690,14 @@ function BlockCard({ doc, editing, set }: { doc: InfoDoc; editing: boolean; set:
   );
 }
 
+/** 하늘 템플릿 왼쪽 위 — 글자 대신 사이트 파비콘 (사용자 확정 A안). 디자인 탭에서 바꾼 게 있으면 그것 */
+function InFav() {
+  const [site] = useSiteSettings();
+  const url = useBlobUrl(site.favicon);
+  // eslint-disable-next-line @next/next/no-img-element
+  return <img className="in-fav" src={url || '/favicon-heart.svg?v=1'} alt="" draggable={false} />;
+}
+
 /** 캐릭터 칸 나누기 — 쉼표·슬래시로 나누되, 괄호 안은 나누지 않는다 (사용자 요청: 「에덴(예냐이, 예준이)」는 하나) */
 function splitNames(raw: string): string[] {
   const out: string[] = [];
@@ -770,7 +779,7 @@ function NightCard({ doc }: { doc: InfoDoc }) {
   const title = cur === 'NG' ? 'NG' : cur.charAt(0) + cur.slice(1).toLowerCase();
   return (
     <article className="if-card in-card">
-      <div className="in-bar"><span className="in-lg">O<b>.</b>home</span><span className="in-tag">INFORMATION</span></div>
+      <div className="in-bar"><InFav /><span className="in-tag">INFORMATION</span></div>
       {tabs.length > 1 && (
         <nav className="in-sky" aria-label="인포 메뉴">
           <svg viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden>

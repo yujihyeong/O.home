@@ -4167,3 +4167,4 @@ html[data-scene="day"] .in-tag{color:#767c96}
 .in-it .v,.in-ng{font-size:calc(12.5px*var(--fs,1))}
 .in-it .k{font-size:calc(14px*var(--fs,1))}
 .in-quad span{font-size:calc(12.5px*var(--fs,1))}
+.in-fav{display:block;width:24px;height:24px;object-fit:contain}
