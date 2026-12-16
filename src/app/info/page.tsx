@@ -612,10 +612,12 @@ function BlockCard({ doc, editing, set }: { doc: InfoDoc; editing: boolean; set:
 
       {/* PLAYING — 하늘 템플릿 프로필에만 보여서, 하늘로 편집할 때만 칸을 연다 (사용자 요청) */}
       {editing && doc.template === 'night' && (
-        <Sec title="PLAYING" hint={<small>하늘 템플릿 프로필에 보여요</small>}>
+        <Sec title="PLAYING" hint={<small>하늘 템플릿 프로필에 보여요 · ★ 메인 / ☆ 서브 눌러서 바꾸기</small>}>
           <div className="if-play">
             {doc.plays.map((a, i) => (
               <div key={i} className="if-prow edit">
+                <button type="button" className={`ib-ms ${a.sub ? 'sub' : ''}`} aria-pressed={!a.sub} title={a.sub ? '서브 — 누르면 메인' : '메인 — 누르면 서브'}
+                  onClick={() => { const n = [...doc.plays]; n[i] = { ...a, sub: !a.sub }; set({ plays: n }); }}>{a.sub ? '☆ 서브' : '★ 메인'}</button>
                 <span className="if-pmaker">@<input className="if-in" value={a.maker} placeholder="제작자 아이디"
                   onChange={e => { const n = [...doc.plays]; n[i] = { ...a, maker: e.target.value }; set({ plays: n }); }} /></span>
                 <input className="if-in if-pchar" value={a.char} placeholder="캐릭터 이름"
@@ -820,7 +822,10 @@ function NightCard({ doc }: { doc: InfoDoc }) {
             {doc.platforms.length > 0 && <div className="in-it"><div className="k">Platform</div><div className="v">{doc.platforms.map((p, i) => <React.Fragment key={p}>{i > 0 && <i>/</i>}{p}</React.Fragment>)}</div></div>}
             {notice.length > 0 && <div className="in-it"><div className="k">Notice</div><div className="v">{notice.map((l, i) => <p key={i}><span className="sp">✦</span>{l}</p>)}</div></div>}
             {doc.account.length > 0 && <div className="in-it"><div className="k">Account</div><div className="v">{doc.account.map((a, i) => <React.Fragment key={a}>{i > 0 && <i>·</i>}{a}</React.Fragment>)}</div></div>}
-            {plays.length > 0 && <div className="in-it"><div className="k">Playing</div><div className="v">{plays.map((a, i) => <p key={i}>{a.maker && <span className="dim">@{a.maker}</span>}{a.char}</p>)}</div></div>}
+            {plays.length > 0 && <div className="in-it"><div className="k">Playing</div><div className="v">
+              {plays.filter(a => !a.sub).map((a, i) => <p key={i} className="in-main"><span className="st">★</span>{a.char}{a.maker && <span className="dim">@{a.maker}</span>}</p>)}
+              {plays.some(a => a.sub) && <p className="in-sub"><span className="st">☆</span>{plays.filter(a => a.sub).map((a, i) => <React.Fragment key={i}>{i > 0 && <i>·</i>}{a.char || `@${a.maker}`}</React.Fragment>)}</p>}
+            </div></div>}
             {etc.length > 0 && <div className="in-it"><div className="k">Etc.</div><div className="v">{etc.map((a, i) => (
               <p key={i}><a href={profileUrl(a.handle)} target="_blank" rel="noopener noreferrer">@{handleOf(a.handle)}</a>{a.desc.trim() && <span className="dim"> {a.desc}</span>}</p>
             ))}</div></div>}
@@ -891,7 +896,7 @@ export default function InfoPage() {
       ...draft,
       notice: linesOf(draft.notice).join('\n'),
       ng: linesOf(draft.ng).join('\n'),
-      plays: draft.plays.map(a => ({ maker: a.maker.trim().replace(/^@+/, ''), char: a.char.trim() })).filter(a => a.maker || a.char),
+      plays: draft.plays.map(a => ({ maker: a.maker.trim().replace(/^@+/, ''), char: a.char.trim(), ...(a.sub ? { sub: true } : {}) })).filter(a => a.maker || a.char),
       etc: draft.etc.map(a => ({ handle: handleOf(a.handle), desc: a.desc.trim() })).filter(a => a.handle),
     }));
     setEditing(false);
