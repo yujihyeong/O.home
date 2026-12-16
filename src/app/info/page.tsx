@@ -807,7 +807,16 @@ function NightCard({ doc }: { doc: InfoDoc }) {
       {cur === 'PROFILE' && (<>
         <div className="in-orb">
           <DnAvatar doc={doc} editing={false} set={() => {}} cls="in-av" />
-          <svg viewBox="0 0 150 150" aria-hidden><circle cx="75" cy="75" r="72" className="c" /><ellipse cx="75" cy="75" rx="74" ry="26" className="e" transform="rotate(-18 75 75)" /><circle cx="141" cy="56" r="2.6" className="d" /></svg>
+          {/* 고리 — 사진 뒤로 넘어가는 쪽은 가린다 (사용자 확정 A안): 사진 원 밖 + 앞쪽 절반만 보이게 */}
+          <svg viewBox="0 0 150 150" aria-hidden>
+            <defs><mask id="in-ring" maskUnits="userSpaceOnUse" x="0" y="0" width="150" height="150">
+              <rect width="150" height="150" fill="#fff" /><circle cx="75" cy="75" r="53.5" fill="#000" />
+              <rect x="-40" y="75" width="230" height="120" fill="#fff" transform="rotate(-18 75 75)" />
+            </mask></defs>
+            <circle cx="75" cy="75" r="72" className="c" />
+            <ellipse cx="75" cy="75" rx="74" ry="26" className="e" transform="rotate(-18 75 75)" mask="url(#in-ring)" />
+            <circle cx="141" cy="56" r="2.6" className="d" />
+          </svg>
         </div>
         <div className="in-who">
           {doc.nick.trim() && <b>{doc.nick}</b>}
@@ -824,7 +833,7 @@ function NightCard({ doc }: { doc: InfoDoc }) {
             {doc.account.length > 0 && <div className="in-it"><div className="k">Account</div><div className="v">{doc.account.map((a, i) => <React.Fragment key={a}>{i > 0 && <i>·</i>}{a}</React.Fragment>)}</div></div>}
             {plays.length > 0 && <div className="in-it"><div className="k">Playing</div><div className="v">
               {plays.filter(a => !a.sub).map((a, i) => <p key={i} className="in-main"><span className="st">★</span>{a.char}{a.maker && <span className="dim">@{a.maker}</span>}</p>)}
-              {plays.some(a => a.sub) && <p className="in-sub"><span className="st">☆</span>{plays.filter(a => a.sub).map((a, i) => <React.Fragment key={i}>{i > 0 && <i>·</i>}{a.char || `@${a.maker}`}</React.Fragment>)}</p>}
+              {plays.filter(a => a.sub).map((a, i) => <p key={`s${i}`} className="in-sub"><span className="st">☆</span>{a.char}{a.maker && <span className="dim">@{a.maker}</span>}</p>)}
             </div></div>}
             {etc.length > 0 && <div className="in-it"><div className="k">Etc.</div><div className="v">{etc.map((a, i) => (
               <p key={i}><a href={profileUrl(a.handle)} target="_blank" rel="noopener noreferrer">@{handleOf(a.handle)}</a>{a.desc.trim() && <span className="dim"> {a.desc}</span>}</p>
