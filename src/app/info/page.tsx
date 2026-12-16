@@ -723,7 +723,11 @@ function NightCard({ doc }: { doc: InfoDoc }) {
     window.addEventListener('keydown', k);
     return () => window.removeEventListener('keydown', k);
   }, [pop]);
-  const notice = linesOf(doc.notice), ng = linesOf(doc.ng);
+  // 공지 칸에 「X」 줄 아래로 NG를 적어 둔 경우 (사용자 요청) — 그 아래는 공지가 아니라 NG 탭으로
+  const noticeAll = linesOf(doc.notice);
+  const cut = noticeAll.findIndex(l => /^(x|✕|×|❌|✖|ng|no|n\.g\.?)\s*[:：]?$/i.test(l));
+  const notice = cut < 0 ? noticeAll : noticeAll.slice(0, cut);
+  const ng = [...new Set([...linesOf(doc.ng), ...(cut < 0 ? [] : noticeAll.slice(cut + 1))])];
   const list = doc.list.filter(a => a.genre.trim() || a.char.trim());
   // 같은 장르끼리 묶는다 — 캐릭터 칸에 쉼표·슬래시로 여럿 적어도 나눠서
   const groups: { genre: string; names: string[] }[] = [];
@@ -745,7 +749,7 @@ function NightCard({ doc }: { doc: InfoDoc }) {
   const popPair = pop !== null ? doc.pairs[pop] : null;
   // 별자리 — 고르게 놓고 위아래로 엇갈리게
   const pts = tabs.map((_, i) => [tabs.length === 1 ? 50 : 10 + (80 * i) / (tabs.length - 1), i % 2 ? 26 : 64] as const);
-  const title = cur.charAt(0) + cur.slice(1).toLowerCase();
+  const title = cur === 'NG' ? 'NG' : cur.charAt(0) + cur.slice(1).toLowerCase();
   return (
     <article className="if-card in-card">
       <div className="in-bar"><span className="in-lg">O<b>.</b>home</span><span className="in-tag">INFORMATION</span></div>
