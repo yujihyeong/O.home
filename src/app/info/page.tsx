@@ -406,8 +406,8 @@ function Avatar({ img, editing, onSet, cls = '' }: { img: string | null; editing
 function DnAvatar({ doc, editing, set, cls }: { doc: InfoDoc; editing: boolean; set: (p: Partial<InfoDoc>) => void; cls?: string }) {
   if (editing) return (
     <div className="ib-dn">
-      <label><Avatar img={doc.avatar} editing onSet={ref => set({ avatar: ref })} cls={cls} /><small>☀ 낮</small></label>
-      <label><Avatar img={doc.avatarNight} editing onSet={ref => set({ avatarNight: ref })} cls={cls} /><small>☾ 밤</small></label>
+      <div className="ib-dn-it"><Avatar img={doc.avatar} editing onSet={ref => set({ avatar: ref })} cls={cls} /><small>☀ 낮</small></div>
+      <div className="ib-dn-it"><Avatar img={doc.avatarNight} editing onSet={ref => set({ avatarNight: ref })} cls={cls} /><small>☾ 밤</small></div>
     </div>
   );
   if (!doc.avatarNight) return <Avatar img={doc.avatar} editing={false} onSet={() => {}} cls={cls} />;
