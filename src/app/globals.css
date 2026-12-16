@@ -4175,3 +4175,12 @@ html[data-scene="day"] .in-logo img{filter:drop-shadow(0 4px 10px rgba(70,90,140
 .in-dnote{margin-bottom:18px}
 .in-dnote .in-lead{padding:12px 0}
 .in-dm img,.in-dm-empty{border-radius:18px}
+/* 하늘 인포 — PLAYING 메인 ★ / 서브 ☆ (사용자 확정 C안) */
+.in-it .v .in-main{font-size:calc(14px*var(--fs,1));font-weight:600;color:inherit}
+.in-it .v .in-main .dim{margin:0 0 0 8px;font-size:calc(11px*var(--fs,1));font-weight:400}
+.in-it .v .in-main .st{color:var(--gold);margin-right:8px;font-weight:400}
+.in-it .v .in-sub{margin-top:4px;font-size:calc(12px*var(--fs,1));color:var(--mut)}
+.in-it .v .in-sub .st{margin-right:8px}
+.in-it .v .in-sub i{margin:0 6px}
+.ib-ms{flex-shrink:0;width:auto!important;height:auto!important;border-radius:999px!important;padding:3px 9px!important;font-size:calc(11px*var(--fs,1))!important;line-height:1.4!important;background:var(--if-accent)!important;color:#fff!important}
+.ib-ms.sub{background:transparent!important;color:var(--if-sub)!important;box-shadow:inset 0 0 0 1px var(--if-line)}

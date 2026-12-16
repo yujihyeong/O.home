@@ -19,7 +19,8 @@ export interface InfoAcct { handle: string; desc: string }
 export interface InfoListRow { genre: string; char: string }
 
 /** PLAYING — 지금 플레이 중인 캐릭터 (사용자 요청): 제작자 아이디 · 캐릭터 이름 */
-export interface InfoPlay { maker: string; char: string }
+/** sub: 서브 캐릭터 (하늘 템플릿에서 ☆로 작게, 사용자 요청) — 없으면 메인 */
+export interface InfoPlay { maker: string; char: string; sub?: boolean }
 
 /** 「@abc」·「abc」·「https://x.com/abc」·「twitter.com/abc」 어느 모양으로 적어도 아이디만 */
 export function handleOf(raw: string): string {
@@ -135,6 +136,7 @@ export function normInfo(raw: Partial<InfoDoc> | null | undefined): InfoDoc {
     plays: (Array.isArray(r.plays) ? r.plays : []).map(a => ({
       maker: typeof a?.maker === 'string' ? a.maker : '',
       char: typeof a?.char === 'string' ? a.char : '',
+      ...(a?.sub === true ? { sub: true } : {}),
     })),
     etc: (Array.isArray(r.etc) ? r.etc : []).map(a => ({
       handle: typeof a?.handle === 'string' ? a.handle : '',
