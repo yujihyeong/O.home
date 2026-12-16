@@ -610,6 +610,24 @@ function BlockCard({ doc, editing, set }: { doc: InfoDoc; editing: boolean; set:
         </Sec>
       )}
 
+      {/* PLAYING — 하늘 템플릿 프로필에만 보여서, 하늘로 편집할 때만 칸을 연다 (사용자 요청) */}
+      {editing && doc.template === 'night' && (
+        <Sec title="PLAYING" hint={<small>하늘 템플릿 프로필에 보여요</small>}>
+          <div className="if-play">
+            {doc.plays.map((a, i) => (
+              <div key={i} className="if-prow edit">
+                <span className="if-pmaker">@<input className="if-in" value={a.maker} placeholder="제작자 아이디"
+                  onChange={e => { const n = [...doc.plays]; n[i] = { ...a, maker: e.target.value }; set({ plays: n }); }} /></span>
+                <input className="if-in if-pchar" value={a.char} placeholder="캐릭터 이름"
+                  onChange={e => { const n = [...doc.plays]; n[i] = { ...a, char: e.target.value }; set({ plays: n }); }} />
+                <button type="button" aria-label="빼기" onClick={() => set({ plays: doc.plays.filter((_, j) => j !== i) })}>−</button>
+              </div>
+            ))}
+            <button type="button" className="if-ng-add" onClick={() => set({ plays: [...doc.plays, { maker: '', char: '' }] })}>＋ 추가</button>
+          </div>
+        </Sec>
+      )}
+
       {showPairs && (
         <Sec title="DREAM" hint={!editing && doc.pairs.some(p => p.desc.trim()) ? <small>클릭 시 자세한 성향</small> : undefined}>
           <div className="if-pairs">
