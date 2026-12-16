@@ -630,6 +630,9 @@ function BlockCard({ doc, editing, set }: { doc: InfoDoc; editing: boolean; set:
 
       {showPairs && (
         <Sec title="DREAM" hint={!editing && doc.pairs.some(p => p.desc.trim()) ? <small>클릭 시 자세한 성향</small> : undefined}>
+          {editing && doc.template === 'night' && (
+            <BoldArea value={doc.dreamNote} placeholder="DREAM 맨 위에 덧붙일 글 (하늘 템플릿 · 비우면 안 보여요)" onChange={v => set({ dreamNote: v })} />
+          )}
           <div className="if-pairs">
             {doc.pairs.map((p, i) => (editing || p.img || p.name.trim()) && (
               <div key={i} className="if-pair">
@@ -772,7 +775,7 @@ function NightCard({ doc }: { doc: InfoDoc }) {
   const plays = doc.plays.filter(a => a.maker.trim() || a.char.trim());
   const etc = doc.etc.filter(a => handleOf(a.handle));
   const tabs = (['PROFILE', 'NG', 'LIST', 'DREAM'] as const).filter(t =>
-    t === 'PROFILE' || (t === 'NG' ? ng.length > 0 : t === 'LIST' ? groups.length > 0 || !!doc.listNote.trim() : pairs.length > 0));
+    t === 'PROFILE' || (t === 'NG' ? ng.length > 0 : t === 'LIST' ? groups.length > 0 || !!doc.listNote.trim() : pairs.length > 0 || !!doc.dreamNote.trim()));
   const [tab, setTab] = useState<string>('PROFILE');
   const cur = tabs.includes(tab as never) ? tab : 'PROFILE';
   const [open, setOpen] = useState<Record<string, boolean>>({});
@@ -847,6 +850,9 @@ function NightCard({ doc }: { doc: InfoDoc }) {
         </div>
       )}
 
+      {cur === 'DREAM' && doc.dreamNote.trim() && (
+        <div className="in-panel in-dnote"><div className="in-lead"><BoldText text={doc.dreamNote} /></div></div>
+      )}
       {cur === 'DREAM' && (
         <div className="in-dreams">
           {pairs.map(p => <NightDream key={p.i} img={p.img} name={p.name} onOpen={p.desc.trim() ? () => setPop(p.i) : undefined} />)}
@@ -894,7 +900,7 @@ export default function InfoPage() {
 
   const empty = !doc.avatar && !doc.avatarNight && !doc.nick.trim() && !doc.uid.trim() && !doc.gender.trim() && !doc.age && !doc.couplings.length && !doc.taste
     && !doc.platforms.length && !doc.notice.trim() && !doc.ng.trim() && !doc.account.length
-    && !doc.list.some(a => a.genre.trim() || a.char.trim()) && !doc.listNote.trim()
+    && !doc.list.some(a => a.genre.trim() || a.char.trim()) && !doc.listNote.trim() && !doc.dreamNote.trim()
     && !doc.pairs.some(p => p.img || p.name.trim()) && !doc.etc.some(a => handleOf(a.handle))
     && !doc.plays.some(a => a.maker.trim() || a.char.trim());
 
