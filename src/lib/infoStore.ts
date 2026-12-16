@@ -29,11 +29,12 @@ export function handleOf(raw: string): string {
 }
 export const profileUrl = (handle: string) => `https://x.com/${encodeURIComponent(handleOf(handle))}`;
 
-export type InfoTemplate = 'classic' | 'block';
+export type InfoTemplate = 'classic' | 'block' | 'night';
 /** 고를 수 있는 템플릿 — 편집 화면에서 고른다 (사용자 요청) */
 export const INFO_TEMPLATES: { id: InfoTemplate; label: string }[] = [
   { id: 'classic', label: '기본' },
   { id: 'block', label: '카드 블록' },
+  { id: 'night', label: '밤하늘' },
 ];
 
 export interface InfoDoc {
@@ -41,6 +42,10 @@ export interface InfoDoc {
   template: InfoTemplate;
   /** 동그란 프로필 이미지 (사용자 요청) — 카드 블록 템플릿 */
   avatar: string | null;
+  /** 밤 장면일 때 보일 프로필 (사용자 요청) — 비우면 낮 것 그대로 */
+  avatarNight: string | null;
+  /** 아이디 밑 한 줄 (밤하늘 템플릿, 사용자 요청 — 예: open for DM). 비우면 안 보인다 */
+  tagline: string;
   nick: string;
   uid: string;
   /** 아이디를 눌렀을 때 갈 주소 (사용자 요청, 비우면 링크 없음) */
@@ -83,7 +88,7 @@ const pick = (all: string[], v: unknown) => {
 const one = (all: string[], v: unknown) => (typeof v === 'string' && all.includes(v) ? v : '');
 
 export const EMPTY_INFO: InfoDoc = {
-  template: 'classic', avatar: null, nick: '', uid: '', uidLink: '', gender: '', age: '', couplings: [], taste: '',
+  template: 'classic', avatar: null, avatarNight: null, tagline: '', nick: '', uid: '', uidLink: '', gender: '', age: '', couplings: [], taste: '',
   platforms: [], notice: '', account: [], list: [], listNote: '', ng: '',
   pairs: [{ img: null, name: '', desc: '' }, { img: null, name: '', desc: '' }],
   plays: [],
@@ -95,8 +100,10 @@ export function normInfo(raw: Partial<InfoDoc> | null | undefined): InfoDoc {
   const r = raw ?? {};
   const pairs = Array.isArray(r.pairs) ? r.pairs : [];
   return {
-    template: r.template === 'block' ? 'block' : 'classic',
+    template: r.template === 'block' || r.template === 'night' ? r.template : 'classic',
     avatar: typeof r.avatar === 'string' ? r.avatar : null,
+    avatarNight: typeof r.avatarNight === 'string' ? r.avatarNight : null,
+    tagline: typeof r.tagline === 'string' ? r.tagline : '',
     nick: typeof r.nick === 'string' ? r.nick : '',
     uid: typeof r.uid === 'string' ? r.uid : '',
     uidLink: typeof r.uidLink === 'string' ? r.uidLink : '',
