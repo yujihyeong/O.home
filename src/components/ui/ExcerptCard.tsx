@@ -35,7 +35,7 @@ interface CardStyle {
   photoDir?: 'none' | 'h' | 'v';   // 따로 넣는 사진 — 없음 / 가로 띠(글 위) / 세로 띠(글 옆)
   photo?: string | null;   // 그 사진 (올린 이미지 data URL)
   speakers?: Speaker[];    // 대사 말풍선의 발화자 (사용자 요청)
-  kind?: 'card' | 'tweet' | 'book' | 'lyric' | 'letter' | 'comm'; // 모양 — 카드 / 트위터식 / 책 / 가사 / 편지 / 교신 기록
+  kind?: 'card' | 'tweet' | 'book' | 'lyric' | 'letter' | 'comm' | 'jersey'; // 모양 — 카드 / 트위터식 / 책 / 가사 / 편지 / 교신 기록 / 저지(미식축구)
   deco?: 'hud' | 'ascii' | null;  // 그려 넣는 꾸밈 배경 — 거리측정 HUD / 아스키 그림
   ascii?: Partial<AsciiConf>;      // 아스키 그림 배경 (사용자 요청) — 올린 사진의 인물만 글자로, 바탕은 흰색
   hud?: string[];          // HUD 네 귀퉁이 작은 글씨 (왼쪽 위 · 오른쪽 위 · 왼쪽 아래 · 오른쪽 아래, 비우면 숨김)
@@ -44,6 +44,7 @@ interface CardStyle {
   lyric?: Partial<LyricConf>;
   letter?: Partial<LetterConf>;
   comm?: Partial<CommConf>;
+  jersey?: Partial<JerseyConf>;
   ann?: Partial<AnnConf>;   // 주석 (사용자 요청)
 }
 /** 트위터식 발췌 — 이름 자리는 글 제목, 나머지는 직접 고친다 */
@@ -761,6 +762,104 @@ function ensureMonoFont() {
   l.href = 'https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;600&display=swap';
   document.head.appendChild(l);
 }
+/* 저지 — 미식축구 하이틴 (사용자 확정 시안 C-1 홈 유니폼)
+   남색 바탕 · 원단 점무늬 · 두 겹 테두리 등번호 · 팀 이름(바시티 글꼴) · 금색 세로선 본문 · 흰·금 줄무늬 · 날짜 / 포지션·번호 */
+export interface JerseyConf { team: string; num: string; pos: string; date?: string }
+const JERSEY_DEF: JerseyConf = { team: 'SCU PANTHERS', num: '04', pos: 'WR' };
+const VARSITY = 'Graduate, "Georgia", serif', OSWALD = 'Oswald, Impact, "Arial Narrow", sans-serif';
+const J = { gold: '#c9a24a', ink: '#f1f5ff', sub: '#a9bce0', white: '#eef2fb' };
+/** 글꼴 스타일시트를 붙이고 다 읽힐 때까지 기다린다 — 읽히기 전에 그리면 다른 글꼴로 나온다 */
+let jerseyCss: Promise<void> | null = null;
+function ensureJerseyFont() {
+  if (typeof document === 'undefined') return Promise.resolve();
+  if (!jerseyCss) jerseyCss = new Promise<void>(res => {
+    const l = document.createElement('link');
+    l.id = 'exc-jersey-font'; l.rel = 'stylesheet';
+    l.href = 'https://fonts.googleapis.com/css2?family=Graduate&family=Oswald:wght@500;700&display=swap';
+    l.onload = () => res(); l.onerror = () => res();
+    setTimeout(res, 4000);
+    document.head.appendChild(l);
+  });
+  return jerseyCss;
+}
+const todayDot = () => { const d = new Date(); return `${d.getFullYear()}.${String(d.getMonth() + 1).padStart(2, '0')}.${String(d.getDate()).padStart(2, '0')} (${'일월화수목금토'[d.getDay()]})`; };
+/** 출처 줄(「— 「제목」 · 저자」)에서 저자만 */
+const authorOf = (src: string, title: string) => src.replace(/^\s*[—–-]\s*/, '').split(' · ').map(x => x.trim())
+  .filter(x => x && x !== `「${title}」` && x !== title).join(' · ').replace(/[「」]/g, '');
+async function drawJersey(canvas: HTMLCanvasElement, paras: Run[][], title: string, author: string, st: CardStyle, family: string, scale: number) {
+  const cf = { ...JERSEY_DEF, ...st.jersey };
+  await ensureJerseyFont();
+  const team = cf.team.trim(), num = cf.num.trim(), pos = cf.pos.trim();
+  const date = (cf.date ?? todayDot()).trim();
+  const right = [pos, num && `NO.${num}`].filter(Boolean).join(' · ');
+  const fs = Math.round(st.size * 0.9), lh = fs * 1.8, gap = fs * 0.8;
+  const fontOf = (r: Run) => smallFont(r, fontOf0(r));
+  const fontOf0 = (r: Run) => `${r.i ? 'italic ' : ''}${r.b ? 'bold ' : ''}${fs}px ${family}`;
+  const all = paras.map(p => p.map(r => r.t).join('')).join('') + title + author;
+  await loadFonts([`${fs}px ${family}`, `bold ${fs}px ${family}`, `800 84px ${family}`, `26px ${family}`,
+    `30px ${VARSITY}`, `660px ${VARSITY}`, `500 24px ${OSWALD}`], all + team + num + right + date);
+  const L = 76, BX = L + 40, TW = W - BX - 150;
+  const tmp = canvas.getContext('2d')!;
+  const lines = paras.map(p => wrap(tmp, p, TW, fontOf));
+  // 머리 — 팀 · 제목 · 저자
+  let hy = 80;
+  const teamY = hy; if (team) hy += 60;
+  const titleY = hy + 20; if (title) hy += 20 + 100;
+  const authY = hy; if (author) hy += 44;
+  const bodyTop = hy + 56;
+  const bodyH = lines.reduce((n, ls) => n + ls.length * lh, 0) + Math.max(0, lines.length - 1) * gap;
+  const H = Math.ceil(Math.max(1350, bodyTop + bodyH + 320));
+  const ctx = sizeCanvas(canvas, H, scale);
+  // 바탕 — 오른쪽 위가 밝은 남색
+  let g = ctx.createRadialGradient(W * 0.85, H * 0.05, 0, W * 0.85, H * 0.05, Math.max(W, H) * 1.1);
+  g.addColorStop(0, '#35599c'); g.addColorStop(0.5, '#1f3b6d'); g.addColorStop(1, '#142849');
+  ctx.fillStyle = g; ctx.fillRect(0, 0, W, H);
+  // 원단 점무늬
+  const tile = document.createElement('canvas'); tile.width = tile.height = 14;
+  const tc = tile.getContext('2d')!; tc.fillStyle = 'rgba(255,255,255,.05)'; tc.beginPath(); tc.arc(7, 7, 2.2, 0, Math.PI * 2); tc.fill();
+  const pat = ctx.createPattern(tile, 'repeat'); if (pat) { ctx.fillStyle = pat; ctx.fillRect(0, 0, W, H); }
+  ctx.textBaseline = 'top';
+  // 등번호 — 금색 그림자 · 두 겹 테두리 (흐리게)
+  if (num) {
+    ctx.save();
+    ctx.globalAlpha = 0.45; ctx.font = `660px ${VARSITY}`; ctx.textAlign = 'right'; ctx.lineJoin = 'miter';
+    const nx = W + 36, ny = 300;
+    ctx.strokeStyle = 'rgba(201,162,74,.9)'; ctx.lineWidth = 10; ctx.strokeText(num, nx + 12, ny + 12);
+    ctx.fillStyle = 'rgba(255,255,255,.04)'; ctx.fillText(num, nx, ny);
+    ctx.strokeStyle = 'rgba(255,255,255,.35)'; ctx.lineWidth = 10; ctx.strokeText(num, nx, ny);
+    ctx.strokeStyle = 'rgba(255,255,255,.18)'; ctx.lineWidth = 3; ctx.strokeText(num, nx - 7, ny - 7);
+    ctx.restore();
+  }
+  // 팀 이름 + 금색 선
+  if (team) {
+    ctx.font = `30px ${VARSITY}`; setLS(ctx, 3.6); ctx.fillStyle = J.gold;
+    ctx.fillText(team, L, teamY);
+    const tw = ctx.measureText(team).width; setLS(ctx, 0);
+    if (L + tw + 24 < W - L) { ctx.globalAlpha = 0.4; ctx.fillRect(L + tw + 24, teamY + 16, W - L - (L + tw + 24), 2); ctx.globalAlpha = 1; }
+  }
+  if (title) { ctx.font = `800 84px ${family}`; ctx.fillStyle = J.ink; ctx.fillText(title, L, titleY, W - L * 2); }
+  if (author) { ctx.font = `26px ${family}`; ctx.fillStyle = J.sub; ctx.fillText(author, L, authY, W - L * 2); }
+  // 본문 — 왼쪽 금색 세로선
+  ctx.fillStyle = J.gold; ctx.fillRect(L, bodyTop - 2, 4, bodyH + 4);
+  let y = bodyTop;
+  lines.forEach((ls, i) => {
+    if (i) y += gap;
+    for (const l of ls) { paintLine(ctx, l, BX, y, lh, fs, fontOf, st.hl, J.ink); y += lh; }
+  });
+  // 소매 줄무늬 — 흰 · 금 · 흰
+  const sy = H - 228;
+  ctx.fillStyle = J.white; ctx.fillRect(0, sy, W, 14); ctx.fillRect(0, sy + 46, W, 14);
+  ctx.fillStyle = J.gold; ctx.fillRect(0, sy + 22, W, 16);
+  // 아래 — 날짜 / 포지션 · 번호
+  ctx.textBaseline = 'middle';
+  if (date) { ctx.font = `24px ${family}`; ctx.fillStyle = J.sub; ctx.fillText(date, L, H - 78); }
+  if (right) {
+    ctx.font = `500 24px ${OSWALD}`; setLS(ctx, 6); ctx.fillStyle = J.gold; ctx.textAlign = 'right';
+    ctx.fillText(right, W - L + 6, H - 78); ctx.textAlign = 'left'; setLS(ctx, 0);
+  }
+  ctx.textBaseline = 'top';
+}
+
 async function drawComm(canvas: HTMLCanvasElement, paras: Run[][], src: string, st: CardStyle, family: string, scale: number) {
   const cf = { ...COMM_DEF, ...st.comm };
   ensureMonoFont();
@@ -1007,6 +1106,7 @@ async function draw(canvas: HTMLCanvasElement, paras0: Run[][], source: string, 
   if (st.kind === 'lyric') return drawLyric(canvas, paras, title || source, st, family, scale);
   if (st.kind === 'letter') return drawLetter(canvas, paras, title || source, st, family, scale);
   // 교신 기록 — 출처 줄은 「— 「제목」 · 저자」에서 꾸밈 기호를 떼고
+  if (st.kind === 'jersey') return drawJersey(canvas, paras, title, authorOf(source, title), st, family, scale);
   if (st.kind === 'comm') return drawComm(canvas, paras, source.replace(/^\s*[—–-]\s*/, '').replace(/[「」]/g, '').trim() || title, st, family, scale);
   const ctx = canvas.getContext('2d')!;
   const hud = st.deco === 'hud';
@@ -1488,6 +1588,8 @@ export function ExcerptCard({ paras: plain, source, fileName, title = '' }: { pa
   const book = { ...BOOK_DEF, ...st.book }, lyric = { ...LYRIC_DEF, ...st.lyric }, letter = { ...LETTER_DEF, ...st.letter };
   const comm = { ...COMM_DEF, ...st.comm };
   const setComm = (p: Partial<CommConf>) => set({ comm: { ...comm, ...p } });
+  const jersey = { ...JERSEY_DEF, ...st.jersey };
+  const setJersey = (p: Partial<JerseyConf>) => set({ jersey: { ...jersey, ...p } });
   const setBook = (p: Partial<BookConf>) => set({ book: { ...book, ...p } });
   const setLyric = (p: Partial<LyricConf>) => set({ lyric: { ...lyric, ...p } });
   const setLetter = (p: Partial<LetterConf>) => set({ letter: { ...letter, ...p } });
@@ -1626,7 +1728,7 @@ export function ExcerptCard({ paras: plain, source, fileName, title = '' }: { pa
         <div className="exc-row">
           <label>모양</label>
           <div className="mini-seg">
-            {([['card', '카드'], ['tweet', '트윗'], ['book', '책'], ['lyric', '가사'], ['letter', '편지'], ['comm', '교신']] as const).map(([k, l]) => (
+            {([['card', '카드'], ['tweet', '트윗'], ['book', '책'], ['lyric', '가사'], ['letter', '편지'], ['comm', '교신'], ['jersey', '저지']] as const).map(([k, l]) => (
               <button key={k} type="button" className={(st.kind ?? 'card') === k ? 'on' : ''} onClick={() => set({ kind: k })}>{l}</button>
             ))}
           </div>
@@ -1904,6 +2006,22 @@ export function ExcerptCard({ paras: plain, source, fileName, title = '' }: { pa
               <button type="button" className={letter.paper === 'blue' ? 'on' : ''} onClick={() => setLetter({ paper: 'blue' })}>하늘</button>
             </div>
           </div>
+        </>)}
+        {/* 저지 — 미식축구 하이틴 (사용자 확정 시안) — 팀 · 번호 · 포지션 · 날짜, 비우면 숨김 */}
+        {st.kind === 'jersey' && (<>
+          {([['팀', 'team', 24, '예: SCU PANTHERS'], ['등번호', 'num', 3, '예: 04'], ['포지션', 'pos', 8, '예: WR']] as const).map(([l, k, n, ph]) => (
+            <div key={k} className="exc-row">
+              <label>{l}</label>
+              <input className="k-input exc-time" value={jersey[k]} maxLength={n} placeholder={`${ph} (비우면 숨김)`}
+                onChange={e => setJersey({ [k]: e.target.value })} />
+            </div>
+          ))}
+          <div className="exc-row">
+            <label>날짜</label>
+            <input className="k-input exc-time" value={jersey.date ?? todayDot()} maxLength={24} placeholder="예: 2024.12.03 (화) (비우면 숨김)"
+              onChange={e => setJersey({ date: e.target.value })} />
+          </div>
+          <p className="exc-hint">제목은 캐릭터 이름 자리, 저자는 그 아래 @제작자 자리에 들어가요</p>
         </>)}
         {/* 교신 기록 (사용자 확정 시안) — 색 · 위아래 작은 글씨 · 신호 막대 */}
         {st.kind === 'comm' && (<>
