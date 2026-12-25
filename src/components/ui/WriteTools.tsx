@@ -190,7 +190,7 @@ export function TextTools({ value, onChange, log, subParen, spell: spellOn = tru
     if (!v.trim()) { toast('정리할 로그가 없습니다'); return; }
     const r = range();
     const [a, b] = r.scope === 'sel' ? expandToLines(v, r.from, r.to) : [0, v.length];
-    const done = tidyLog(v.slice(a, b), { subParen });
+    const done = tidyLog(v.slice(a, b), { subParen, dropImg: subParen });   // 발췌기에서만 {{img::…}}도 지운다 (사용자 요청)
     if (done === v.slice(a, b)) { toast('이미 정리된 로그입니다'); return; }
     onChange(v.slice(0, a) + done + v.slice(b));
     setSpell(null);   // 위치가 바뀌었으니 열린 검사 결과는 닫는다

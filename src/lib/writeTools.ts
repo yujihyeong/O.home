@@ -77,9 +77,12 @@ function tidyLine(raw: string): string {
 export interface TidyOpt {
   /** 발췌기 (사용자 요청) — ( ) 안의 글은 <br><sub>( )</sub> 로 줄 끝에 작게 */
   subParen?: boolean;
+  /** 발췌기 (사용자 요청) — {{img::…}} 이미지 자리표시는 지운다 */
+  dropImg?: boolean;
 }
 
 export function tidyLog(text: string, opt: TidyOpt = {}): string {
+  if (opt.dropImg) text = text.replace(/[ \t]*\{\{\s*img\s*::[^{}]*\}\}/gi, '');
   // 상태창 태그(<JISUNWOO …/>)는 손대지 않고 제 문단으로 둔다 (사용자 요청)
   const parts = splitStatusTags(text);
   if (parts.some(p => p.tag)) {
