@@ -1400,7 +1400,7 @@ export function ExcerptCard({ paras: plain, source, fileName, title = '' }: { pa
     const t = setTimeout(() => {
       aiSplitPages(texts, pageN, ai)
         .then(pg => { if (aiRun.current === n) setAiSplit({ key: splitKey, pages: pg }); })
-        .catch(e => { if (aiRun.current === n) { setAiErr(e instanceof Error ? e.message : String(e)); setSplitBy('auto'); } })
+        .catch(e => { if (aiRun.current === n) { { const m = e instanceof Error ? e.message : String(e); setAiErr(/load failed|failed to fetch|networkerror/i.test(m) ? 'AI와 연결이 끊겼어요 · 잠시 뒤 「AI가 맥락 읽고」를 다시 눌러 주세요' : m); } setSplitBy('auto'); } })
         .finally(() => { if (aiRun.current === n) setAiBusy(false); });
     }, 500);
     return () => { clearTimeout(t); if (aiRun.current === n) setAiBusy(false); };
