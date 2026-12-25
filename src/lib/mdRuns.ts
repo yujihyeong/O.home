@@ -33,13 +33,14 @@ function inline(text: string, m: Omit<MdRun, 't'>, out: MdRun[]) {
 }
 
 /** 마크다운 표시가 있는가 — 없으면 손대지 않는다 */
-export const hasMd = (t: string) => /(\*\*|__|==)\S|(^|\s)[*_]\S[^\n]*\S[*_]|`[^`]+`|^\s{0,3}(#{1,6}\s|>\s?|[-*+]\s)/m.test(t);
+export const hasMd = (t: string) => /(\*\*|__|==)\S|(^|\s)[*_]\S[^\n]*\S[*_]|`[^`]+`|^\s{0,3}(#{1,6}\s|>\s?|[-*+]\s)|<br\s*\/?>|<\/?sub>/im.test(t);
 
 export function mdToRuns(text: string): MdRun[] {
   // \* 같은 이스케이프는 잠시 다른 글자로 숨겼다가 되돌린다
   const ESC = ['', '', '', '', '', ''];
   const SRC = ['*', '_', '=', '`', '#', '>'];
-  let s = text.replace(/\\([*_=`#>])/g, (_, c: string) => ESC[SRC.indexOf(c)]);
+  // <br>은 줄바꿈으로, <sub> 표시는 지운다 (로그 정리의 괄호 글 — 사용자 요청)
+  let s = text.replace(/[ \t]*<br\s*\/?>[ \t]*/gi, '\n').replace(/<\/?sub>/gi, '').replace(/\\([*_=`#>])/g, (_, c: string) => ESC[SRC.indexOf(c)]);
   const out: MdRun[] = [];
   s.split('\n').forEach((line, k) => {
     if (k) out.push({ t: '\n' });

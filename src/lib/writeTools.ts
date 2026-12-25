@@ -74,16 +74,31 @@ function tidyLine(raw: string): string {
  * · 마크다운은 한 줄 바꿈을 이어 붙이므로, 줄마다 빈 줄을 하나씩 둬 각자 문단이 되게 한다
  * · 코드 블록(```) 안은 손대지 않는다
  */
-export function tidyLog(text: string): string {
+export interface TidyOpt {
+  /** 발췌기 (사용자 요청) — ( ) 안의 글은 <br><sub>( )</sub> 로 줄 끝에 작게 */
+  subParen?: boolean;
+}
+
+export function tidyLog(text: string, opt: TidyOpt = {}): string {
   // 상태창 태그(<JISUNWOO …/>)는 손대지 않고 제 문단으로 둔다 (사용자 요청)
   const parts = splitStatusTags(text);
   if (parts.some(p => p.tag)) {
-    return parts.map(p => (p.tag ? p.text.trim() : tidyLogLines(p.text))).filter(Boolean).join('\n\n');
+    return parts.map(p => (p.tag ? p.text.trim() : tidyLogLines(p.text, opt))).filter(Boolean).join('\n\n');
   }
-  return tidyLogLines(text);
+  return tidyLogLines(text, opt);
 }
 
-function tidyLogLines(text: string): string {
+/** 줄에서 ( ) · （ ） 덩이를 떼어 낸다 — 이미 <sub>로 감싼 것도 다시 풀어서 (여러 번 정리해도 같게) */
+function pullParens(line: string): { rest: string; subs: string[] } {
+  const subs: string[] = [];
+  const rest = line
+    .replace(/<sub>\s*([(（][^()（）\n]*[)）])\s*<\/sub>/gi, '$1')
+    .replace(/[ \t]*([(（][^()（）\n]*[)）])/g, (_, g: string) => { subs.push(g.trim()); return ''; })
+    .replace(/[ \t]{2,}/g, ' ');
+  return { rest, subs };
+}
+
+function tidyLogLines(text: string, opt: TidyOpt = {}): string {
   // <br>은 지운다 (사용자 요청)
   const lines = text.replace(/\r\n?/g, '\n').replace(/[ \t]*<br\s*\/?>[ \t]*/gi, ' ').split('\n');
   const out: string[] = [];
@@ -102,7 +117,17 @@ function tidyLogLines(text: string): string {
     const prev = out[out.length - 1];
     const cont = prev !== undefined && (/^\|/.test(t) && /^\|/.test(prev.split('\n').pop() ?? '')
       || /^([-*+]\s|\d+[.)]\s)/.test(t) && /^([-*+]\s|\d+[.)]\s)/.test(prev.split('\n').pop() ?? ''));
-    const tidy = tidyLine(l);
+    let tidy: string;
+    if (opt.subParen) {
+      const { rest, subs } = pullParens(l);
+      const tail = subs.map(g => `<br><sub>${g}</sub>`).join('');
+      if (rest.trim()) tidy = tidyLine(rest) + tail;
+      else if (subs.length) {
+        // 괄호만 있는 줄 — 바로 위 글 끝에 붙인다
+        if (prev !== undefined) { out[out.length - 1] = `${prev}${tail}`; continue; }
+        tidy = `<sub>${subs.join(' ')}</sub>`;
+      } else tidy = '';
+    } else tidy = tidyLine(l);
     if (!tidy) continue;
     // <sub>…</sub> 줄은 바로 위 글 바로 아래에 붙인다 (사용자 요청) — 빈 줄 없이, 마크다운 줄바꿈(끝 공백 둘)으로
     if (/^<sub>[\s\S]*<\/sub>$/i.test(tidy) && prev !== undefined) { out[out.length - 1] = `${prev}  \n${tidy}`; continue; }
