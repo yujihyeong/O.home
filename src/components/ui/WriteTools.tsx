@@ -121,10 +121,11 @@ const CTX = 14;
  * 텍스트에리어 위에 얹는 도구 막대.
  * children으로 텍스트에리어(KTextarea 등)를 감싸면 그 안의 <textarea>에서 선택 범위를 읽는다.
  */
-export function TextTools({ value, onChange, log, spell: spellOn = true, font, upload, children }: {
+export function TextTools({ value, onChange, log, subParen, spell: spellOn = true, font, upload, children }: {
   value: string;
   onChange: (v: string) => void;
   log?: boolean;              // 로그 정리 버튼 (글쓰기 「로그 정리」 모드)
+  subParen?: boolean;         // 로그 정리 때 ( ) 글을 <br><sub>( )</sub> 로 (발췌기, 사용자 요청)
   spell?: boolean;            // 맞춤법 검사 버튼 (HTML 코드에는 끈다)
   /** 글씨체·크기 — html이면 고른 부분을 통째로, 아니면(마크다운) 줄마다 감싼다 */
   font?: { whole: WholeFont; setWhole: (w: WholeFont) => void; html?: boolean };
@@ -189,7 +190,7 @@ export function TextTools({ value, onChange, log, spell: spellOn = true, font, u
     if (!v.trim()) { toast('정리할 로그가 없습니다'); return; }
     const r = range();
     const [a, b] = r.scope === 'sel' ? expandToLines(v, r.from, r.to) : [0, v.length];
-    const done = tidyLog(v.slice(a, b));
+    const done = tidyLog(v.slice(a, b), { subParen });
     if (done === v.slice(a, b)) { toast('이미 정리된 로그입니다'); return; }
     onChange(v.slice(0, a) + done + v.slice(b));
     setSpell(null);   // 위치가 바뀌었으니 열린 검사 결과는 닫는다
