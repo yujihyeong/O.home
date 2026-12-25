@@ -27,11 +27,13 @@ import { TextReader } from '@/components/ui/TextReader';
 import { OocBackup } from '@/components/ui/OocBackup';
 import { TagRoll } from '@/components/ui/TagRoll';
 import { AiKeyPanel } from '@/components/ui/AiKeyPanel';
+import { RecapTool } from '@/components/ui/RecapTool';
 
 /* ---------- 마이페이지 C안 (사용자 확정) — 위에 도구 바로가기 한 줄 · 그 밑에 백업 한 칸 · 내 정보는 「정보 수정」 안으로 ---------- */
-type ToolId = 'excerpt' | 'reader' | 'ocr' | 'meta' | 'tags';
+type ToolId = 'excerpt' | 'recap' | 'reader' | 'ocr' | 'meta' | 'tags';
 const ICON: Record<string, React.ReactNode> = {
   excerpt: <><path d="M6 4h9l3 3v13H6z" /><path d="M9 11h6M9 15h4" /></>,
+  recap: <><path d="M5 5h14v10H9l-4 4z" /><path d="M9 9h6M9 12h4" /></>,
   reader: <><rect x="4" y="4" width="16" height="16" rx="3" /><path d="M8 15l3-3 2 2 3-4" /></>,
   ocr: <path d="M5 6h14M12 6v12M8 18h8" />,
   meta: <path d="M5 7h14M10 11v6M14 11v6M7 7l1 12h8l1-12M9 7V4h6v3" />,
@@ -41,6 +43,7 @@ const ICON: Record<string, React.ReactNode> = {
 };
 const TOOLS: { id: ToolId | 'html' | 'collage'; name: string; desc: string; href?: string }[] = [
   { id: 'excerpt', name: '발췌기', desc: '문장을 카드 이미지로 · 로그 정리' },
+  { id: 'recap', name: '줄거리 요약', desc: '긴 대화 로그를 AI가 짧게 정리 · 메모리·노트에 붙여 넣기' },
   { id: 'reader', name: '프롬프트 읽기', desc: '생성 그림 속 프롬프트를 꺼내 복사 · 백업에 담기' },
   { id: 'ocr', name: '글자 읽기', desc: '글이 적힌 그림을 복사할 글로' },
   { id: 'meta', name: '메타데이터', desc: '사진 속 위치·기기·생성 정보 지우기 — 여러 장 한꺼번에' },
@@ -306,6 +309,7 @@ export default function MyPage() {
         desc={TOOLS.find(t => t.id === tool)?.desc}>
         <div className="mp-tool">
           {tool === 'excerpt' && <FreeExcerpt />}
+          {tool === 'recap' && <RecapTool />}
           {tool === 'reader' && <PromptReader />}
           {tool === 'ocr' && <TextReader />}
           {tool === 'meta' && <MetaStrip />}
