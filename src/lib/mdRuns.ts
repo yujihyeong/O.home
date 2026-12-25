@@ -1,7 +1,7 @@
 // 발췌기 마크다운 읽기 (사용자 요청) — 문단 글에 적힌 마크다운 표시를 꾸밈(굵게·기울임·형광펜)으로 바꾸고 기호는 지운다.
 //   **굵게** __굵게__ · *기울임* _기울임_ · ***둘 다*** · ==형광펜== · `코드`(기호만 지움)
 //   줄 앞의 # 제목(굵게) · > 인용 · - / * / + 목록(• 로) · \* 처럼 \ 를 앞에 두면 기호 그대로
-export interface MdRun { t: string; b?: boolean; i?: boolean; h?: boolean }
+export interface MdRun { t: string; b?: boolean; i?: boolean; h?: boolean; sm?: boolean }   // sm = <sub> 작은 글
 
 // 밑줄(_)은 단어 안(snake_case 등)에서는 꾸밈으로 보지 않는다
 const W = '[\\p{L}\\p{N}]';
@@ -39,8 +39,8 @@ export function mdToRuns(text: string): MdRun[] {
   // \* 같은 이스케이프는 잠시 다른 글자로 숨겼다가 되돌린다
   const ESC = ['', '', '', '', '', ''];
   const SRC = ['*', '_', '=', '`', '#', '>'];
-  // <br>은 줄바꿈으로, <sub> 표시는 지운다 (로그 정리의 괄호 글 — 사용자 요청)
-  let s = text.replace(/[ \t]*<br\s*\/?>[ \t]*/gi, '\n').replace(/<\/?sub>/gi, '').replace(/\\([*_=`#>])/g, (_, c: string) => ESC[SRC.indexOf(c)]);
+  // <br>은 줄바꿈으로, <sub>…</sub>는 작은 글로 (로그 정리의 괄호 글 — 사용자 요청)
+  let s = text.replace(/[ \t]*<br\s*\/?>[ \t]*/gi, '\n').replace(/\\([*_=`#>])/g, (_, c: string) => ESC[SRC.indexOf(c)]);
   const out: MdRun[] = [];
   s.split('\n').forEach((line, k) => {
     if (k) out.push({ t: '\n' });
@@ -50,7 +50,13 @@ export function mdToRuns(text: string): MdRun[] {
     if (hd) { l = hd[1]; m = { b: true }; }
     l = l.replace(/^\s{0,3}>\s?/, '');
     l = l.replace(/^(\s*)[-*+]\s+/, '$1• ');
-    inline(l, m, out);
+    // <sub>…</sub> 덩이는 작게 — 닫는 표시가 없으면 줄 끝까지
+    for (const [k2, seg] of l.split(/<sub>/i).entries()) {
+      if (!k2) { inline(seg.replace(/<\/sub>/gi, ''), m, out); continue; }
+      const e = seg.search(/<\/sub>/i);
+      inline(e < 0 ? seg : seg.slice(0, e), { ...m, sm: true }, out);
+      if (e >= 0) inline(seg.slice(e + 6).replace(/<\/sub>/gi, ''), m, out);
+    }
   });
   s = '';
   const back = (t: string) => t.replace(/[-]/g, c => SRC[ESC.indexOf(c)]);
@@ -60,7 +66,7 @@ export function mdToRuns(text: string): MdRun[] {
     const t = back(r.t);
     if (!t) continue;
     const last = merged[merged.length - 1];
-    if (last && !!last.b === !!r.b && !!last.i === !!r.i && !!last.h === !!r.h) last.t += t;
+    if (last && !!last.b === !!r.b && !!last.i === !!r.i && !!last.h === !!r.h && !!last.sm === !!r.sm) last.t += t;
     else merged.push({ ...r, t });
   }
   return merged.length ? merged : [{ t: '' }];

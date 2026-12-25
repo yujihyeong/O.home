@@ -98,9 +98,13 @@ const circled = (n: number) => (n >= 1 && n <= 20 ? CIRCLED[n - 1] : `(${n})`);
 
 /* ---------- 문장 꾸미기 — 굵게 · 기울임 · 형광펜 (사용자 요청) ----------
    문단마다 글 조각(run)의 목록으로 들고 있는다. 드래그한 범위에 켜고/끄고, 캔버스는 조각마다 글꼴을 바꿔 그린다 */
-export interface Run { t: string; b?: boolean; i?: boolean; h?: boolean; n?: string; s?: boolean }   // n = 주석 id, s = 주석 번호 표시
+export interface Run { t: string; b?: boolean; i?: boolean; h?: boolean; n?: string; s?: boolean; sm?: boolean }   // n = 주석 id, s = 주석 번호 표시, sm = 작은 글(<sub>)
+
+/** 작은 글(<sub>, 사용자 요청) — 글꼴 크기만 줄인다 */
+const SM = 0.78;
+const smallFont = (r: Run, f: string) => (r.sm ? f.replace(/(\d+(?:\.\d+)?)px/, (_, n: string) => `${Math.round(Number(n) * SM)}px`) : f);
 type Mark = 'b' | 'i' | 'h';
-const same = (a: Run, b: Run) => !!a.b === !!b.b && !!a.i === !!b.i && !!a.h === !!b.h && a.n === b.n && !!a.s === !!b.s;
+const same = (a: Run, b: Run) => !!a.b === !!b.b && !!a.i === !!b.i && !!a.h === !!b.h && a.n === b.n && !!a.s === !!b.s && !!a.sm === !!b.sm;
 function merge(runs: Run[]): Run[] {
   const out: Run[] = [];
   for (const r of runs) {
@@ -313,7 +317,11 @@ function paintLine(ctx: CanvasRenderingContext2D, l: Piece[], textX: number, y: 
       x += ctx.measureText(pc.t).width + size * 0.04;
       continue;
     }
-    ctx.fillText(pc.t, x, y + (lh - size) / 2);
+    if (pc.r.sm) {   // 작은 글 — 줄 가운데에, 살짝 옅게
+      const a0 = ctx.globalAlpha; ctx.globalAlpha = a0 * 0.72;
+      ctx.fillText(pc.t, x, y + (lh - size * SM) / 2);
+      ctx.globalAlpha = a0;
+    } else ctx.fillText(pc.t, x, y + (lh - size) / 2);
     x += ctx.measureText(pc.t).width;
   }
 }
@@ -403,7 +411,8 @@ async function drawTweet(canvas: HTMLCanvasElement, paras: Run[][], name: string
   const tw = { ...TW_DEF, ...st.tw };
   const ink = tw.dark ? '#e7e9ea' : '#0f1419', sub = tw.dark ? '#71767b' : '#536471';
   const fs = Math.round(st.size * 1.2);
-  const fontOf = (r: Run) => `${r.i ? 'italic ' : ''}${r.b ? 'bold ' : ''}${fs}px ${family}`;
+  const fontOf = (r: Run) => smallFont(r, fontOf0(r));
+  const fontOf0 = (r: Run) => `${r.i ? 'italic ' : ''}${r.b ? 'bold ' : ''}${fs}px ${family}`;
   const hs = Math.round(fs * 0.95), cs = Math.round(fs * 0.8);
   const all = paras.map(p => p.map(r => r.t).join('')).join('');
   try {
@@ -498,7 +507,8 @@ async function drawBook(canvas: HTMLCanvasElement, paras: Run[][], title: string
   const cf = { ...BOOK_DEF, ...st.book };
   const fam = st.fontId ? family : SERIF;
   const fs = Math.round(st.size * 1.1), lh = fs * 2.05;
-  const fontOf = (r: Run) => `${r.i ? 'italic ' : ''}${r.b ? 'bold ' : '500 '}${fs}px ${fam}`;
+  const fontOf = (r: Run) => smallFont(r, fontOf0(r));
+  const fontOf0 = (r: Run) => `${r.i ? 'italic ' : ''}${r.b ? 'bold ' : '500 '}${fs}px ${fam}`;
   const all = paras.map(p => p.map(r => r.t).join('')).join('');
   await loadFonts([`500 ${fs}px ${fam}`, `bold ${fs}px ${fam}`, `bold 44px ${SERIF}`, `italic 500 36px ${CORMORANT}`], all + title + cf.ch);
   const ink = cf.night ? '#e6e1d4' : '#2d2a24', sub = cf.night ? '#8b8676' : '#a0927a';
@@ -548,7 +558,8 @@ const LYRIC_DEF: LyricConf = { color: '#58744f', art: null, sub: '', foot: 'O.HO
 async function drawLyric(canvas: HTMLCanvasElement, paras: Run[][], title: string, st: CardStyle, family: string, scale: number) {
   const cf = { ...LYRIC_DEF, ...st.lyric };
   const fs = Math.round(st.size * 1.55), lh = fs * 1.42;
-  const fontOf = (r: Run) => `${r.i ? 'italic ' : ''}800 ${fs}px ${family}`;
+  const fontOf = (r: Run) => smallFont(r, fontOf0(r));
+  const fontOf0 = (r: Run) => `${r.i ? 'italic ' : ''}800 ${fs}px ${family}`;
   const all = paras.map(p => p.map(r => r.t).join('')).join('');
   await loadFonts([`800 ${fs}px ${family}`, `bold 40px ${family}`, `32px ${family}`], all + title + cf.sub + cf.foot);
   let art: HTMLImageElement | null = null;
@@ -639,7 +650,8 @@ async function drawLetter(canvas: HTMLCanvasElement, paras: Run[][], title: stri
   const blue = cf.paper === 'blue';
   const fam = st.fontId ? family : SERIF;
   const fs = Math.round(st.size * 1.05), lh = Math.round(fs * 2.3);
-  const fontOf = (r: Run) => `${r.i ? 'italic ' : ''}${r.b ? 'bold ' : '500 '}${fs}px ${fam}`;
+  const fontOf = (r: Run) => smallFont(r, fontOf0(r));
+  const fontOf0 = (r: Run) => `${r.i ? 'italic ' : ''}${r.b ? 'bold ' : '500 '}${fs}px ${fam}`;
   const all = paras.map(p => p.map(r => r.t).join('')).join('');
   await loadFonts([`500 ${fs}px ${fam}`, `bold ${fs}px ${fam}`, `66px ${PEN}`, `36px ${SERIF}`], all + cf.to + cf.from + '가나다To.');
   const ink = blue ? '#2c3446' : '#3a332a', sub = blue ? '#7581a0' : '#8b7d68';
@@ -761,7 +773,8 @@ async function drawComm(canvas: HTMLCanvasElement, paras: Run[][], src: string, 
       : { bg: '#04080a', c: '#7ef0b4', rgb: '126,240,180', ink: '#dcfbe9', nar: 'rgba(220,251,233,.78)' };
   const dim = `rgba(${pal.rgb},.5)`;
   const fs = Math.round(st.size * 0.88), lh = fs * 1.85, gap = fs * 0.55;
-  const fontOf = (r: Run) => `${r.i ? 'italic ' : ''}${r.b ? 'bold ' : ''}${fs}px ${family}`;
+  const fontOf = (r: Run) => smallFont(r, fontOf0(r));
+  const fontOf0 = (r: Run) => `${r.i ? 'italic ' : ''}${r.b ? 'bold ' : ''}${fs}px ${family}`;
   const all = paras.map(p => p.map(r => r.t).join('')).join('') + src;
   await loadFonts([`${fs}px ${family}`, `bold ${fs}px ${family}`, `400 18px ${PLEX}`, `600 ${fs}px ${PLEX}`, `20px ${family}`],
     all + cf.tl + cf.tr + cf.sub + cf.sig + '>');
@@ -1019,7 +1032,8 @@ async function draw(canvas: HTMLCanvasElement, paras0: Run[][], source: string, 
       return out;
     });
   }
-  const fontOf = (r: Run) => (r.s ? `bold ${Math.round(st.size * (book ? 0.46 : 0.52))}px ${family}`
+  const fontOf = (r: Run) => smallFont(r, fontOf0(r));
+  const fontOf0 = (r: Run) => (r.s ? `bold ${Math.round(st.size * (book ? 0.46 : 0.52))}px ${family}`
     : `${r.i ? 'italic ' : ''}${r.b ? 'bold ' : ''}${st.size}px ${family}`);
   const small = `${Math.round(st.size * 0.62)}px ${family}`;
   const all = paras.map(p => p.map(r => r.t).join('')).join('');
@@ -1677,7 +1691,7 @@ export function ExcerptCard({ paras: plain, source, fileName, title = '' }: { pa
             {paras.map((runs, i) => (
               <p key={i} data-p={i}>
                 {runs.map((r, k) => (
-                  <span key={k} style={{ fontWeight: r.b ? 700 : undefined, fontStyle: r.i ? 'italic' : undefined,
+                  <span key={k} style={{ fontWeight: r.b ? 700 : undefined, fontStyle: r.i ? 'italic' : undefined, ...(r.sm ? { fontSize: '.8em', opacity: .75 } : {}),
                     background: r.h ? `linear-gradient(transparent 45%, ${st.hl}aa 45%)` : undefined,
                     ...(r.n && noteText[r.n] ? { textDecoration: 'underline', textDecorationColor: colorOfNote(r.n), textDecorationThickness: 2, textUnderlineOffset: 4 } : {}) }}>
                     {r.t}{r.n && noteText[r.n] && runs[k + 1]?.n !== r.n && <sup className="exc-note-sup" style={{ color: colorOfNote(r.n) }}>{order.indexOf(r.n) + 1}</sup>}
