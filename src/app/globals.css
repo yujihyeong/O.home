@@ -4210,3 +4210,22 @@ html[data-scene="day"] .in-logo img{filter:drop-shadow(0 4px 10px rgba(70,90,140
 /* 발췌기 — 주석 목록에 긴 문장이 있어도 창이 옆으로 늘어나지 않게 (사용자 요청) */
 .exc-mark,.exc-notes{grid-template-columns:minmax(0,1fr)}
 .exc-note-li{min-width:0}
+/* 발췌기 빠른 선택 (사용자 확정 A안) — 제작자마다 한 줄, 캐릭터 버튼 */
+.qp{border:1px solid var(--line);border-radius:12px;padding:10px 12px;display:grid;gap:8px;grid-template-columns:minmax(0,1fr);background:var(--panel-solid,#fff)}
+.qp-h{display:flex;justify-content:space-between;align-items:center;gap:8px;font-size:11px;letter-spacing:.08em;color:var(--faint)}
+.qp-h small{letter-spacing:0;font-size:11px}
+.qp-edit{font-size:11.5px;color:var(--accent);padding:2px 0}
+.qp-g{display:flex;gap:8px;align-items:baseline}
+.qp-g>small{flex:none;width:min(86px,28%);font-size:11.5px;color:var(--sub);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.qp-c{display:flex;gap:6px;flex-wrap:wrap;flex:1;min-width:0}
+.qp-chip{border:1px solid var(--line);border-radius:99px;padding:4px 11px;font-size:12.5px;color:var(--ink);background:transparent;cursor:var(--cur-pointer,pointer)}
+.qp-chip:hover{border-color:var(--accent)}
+.qp-chip.on{background:var(--btn-dark,#5f714a);border-color:transparent;color:#fff}
+.qp-chip.self{border-style:dashed;color:var(--sub)}
+.qp-ed{display:grid;gap:6px}
+.qp-row{display:flex;align-items:center;gap:6px}
+.qp-row .k-input{flex:1;min-width:0}
+.qp-bar{color:var(--faint)}
+.qp-x{flex:none;width:24px;height:24px;border-radius:50%;border:1px solid var(--line);color:var(--sub);font-size:13px;line-height:1;padding:0}
+.qp-add{justify-self:start;border:1px dashed var(--line);border-radius:99px;padding:4px 12px;font-size:12px;color:var(--sub)}
+.qp-foot{display:flex;justify-content:flex-end;gap:8px}
