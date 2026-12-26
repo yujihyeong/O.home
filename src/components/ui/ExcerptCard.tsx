@@ -798,7 +798,7 @@ async function drawJersey(canvas: HTMLCanvasElement, paras: Run[][], title: stri
   const all = paras.map(p => p.map(r => r.t).join('')).join('') + title + author;
   await loadFonts([`${fs}px ${family}`, `bold ${fs}px ${family}`, `800 84px ${family}`, `26px ${family}`,
     `30px ${VARSITY}`, `660px ${VARSITY}`, `500 24px ${OSWALD}`], all + team + num + right + date);
-  const L = 76, BX = L + 40, TW = W - BX - 150;
+  const L = 76, BX = L + 40, TW = W - BX - L;   // 오른쪽 여백 = 왼쪽 끝~금색 선 (사용자 요청)
   const tmp = canvas.getContext('2d')!;
   const lines = paras.map(p => wrap(tmp, p, TW, fontOf));
   // 머리 — 팀 · 제목 · 저자
