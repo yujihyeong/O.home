@@ -7,6 +7,7 @@ import { BgmStoreProvider } from '@/lib/bgmStore';
 import { FontProvider } from '@/lib/fontStore';
 import { StatusCardMounter } from '@/components/status/StatusCardMounter';
 import { ToastProvider } from '@/components/ui/Toast';
+import { VersionWatch } from '@/components/VersionWatch';
 import { TopBar } from '@/components/shell/TopBar';
 import { BgmPlayer } from '@/components/shell/BgmPlayer';
 import { GameDock } from '@/components/shell/GameDock';
@@ -146,6 +147,8 @@ try{new MutationObserver(f).observe(document.head,{childList:true,subtree:true,a
                   {/* 프롬프트 비밀번호 매달 자동 변경 — 관리자 기기에서 (사용자 요청) */}
                   <PromptRotator />
                   <MetaCleanup />
+                  {/* 새 배포 알아채기 — 열어 둔 옛 화면에 새 기능이 안 보이는 문제 (사용자 요청) */}
+                  <VersionWatch />
                   {/* 이미지 저장 방지 — 메뉴 관리 > 권한에서 영역별 지정 (v1.9) */}
                   <ImgProtect />
                   {/* 브라우저 탭 제목 — 디자인 탭에서 지정 (v1.9) */}
