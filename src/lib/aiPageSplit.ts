@@ -17,9 +17,11 @@ export async function aiSplitPages(paras: string[], want: number, ai: { provider
   const m = units.length;
   const n = Math.max(1, Math.min(want, m));
   if (n === 1) return pagesFromCuts(paras, units, [0, m]);
-  const list = units.map((u, i) => `[${i}] (¶${u.p + 1}) ${paras[u.p].slice(u.from, u.to).replace(/\s+/g, ' ').trim()}`).join('\n');
+  // 덩이는 앞부분만 보낸다 — 흐름만 읽으면 되니 짧을수록 빨리 답한다 (사용자 요청: 너무 오래 걸림)
+  const clip = (t: string) => (t.length > 70 ? `${t.slice(0, 70)}… (${t.length}자)` : t);
+  const list = units.map((u, i) => `[${i}] (¶${u.p + 1}) ${clip(paras[u.p].slice(u.from, u.to).replace(/\s+/g, ' ').trim())}`).join('\n');
   const ask = async () => {
-    const raw = await aiAsk(ai, SYSTEM, `N = ${n}\n덩이 수 = ${m} (번호 0 ~ ${m - 1})\n\n${list}`);
+    const raw = await aiAsk(ai, SYSTEM, `N = ${n}\n덩이 수 = ${m} (번호 0 ~ ${m - 1})\n\n${list}`, true, true);
     const s = raw.trim().replace(/^```(?:json)?\s*|\s*```$/g, '');
     const a = s.indexOf('{'), b = s.lastIndexOf('}');
     const j = JSON.parse(a >= 0 && b > a ? s.slice(a, b + 1) : s);

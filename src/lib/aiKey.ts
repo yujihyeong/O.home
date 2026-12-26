@@ -84,19 +84,19 @@ const errMsg = async (r: Response) => {
 const BUSY = new Set([429, 500, 502, 503, 504, 529]);
 const wait = (ms: number) => new Promise(res => setTimeout(res, ms));
 class HttpErr extends Error { constructor(public status: number, msg: string) { super(msg); } }
-async function call(make: () => Promise<Response>): Promise<Response> {
+async function call(make: () => Promise<Response>, tries = 3): Promise<Response> {
   let last: unknown;
-  for (let i = 0; i < 3; i++) {
+  for (let i = 0; i < tries; i++) {
     if (i) await wait(1200 * 2 ** (i - 1) + Math.random() * 400);
     try {
       const r = await make();
       if (r.ok) return r;
-      if (!BUSY.has(r.status) || i === 2) throw new HttpErr(r.status, await errMsg(r));
+      if (!BUSY.has(r.status) || i === tries - 1) throw new HttpErr(r.status, await errMsg(r));
       last = new HttpErr(r.status, await errMsg(r));
     } catch (e) {
       if (e instanceof HttpErr) throw e;
       last = e;   // 연결 끊김 — 다시
-      if (i === 2) throw e;
+      if (i === tries - 1) throw e;
     }
   }
   throw last;
@@ -105,28 +105,41 @@ async function call(make: () => Promise<Response>): Promise<Response> {
 const GEMINI_FALLBACK = ['gemini-flash-latest', 'gemini-2.5-flash', 'gemini-flash-lite-latest', 'gemini-2.5-flash-lite'];
 
 /** AI에게 한 번 묻고 글로 돌려받는다 — json이면 JSON만 답하게 한다 */
-export async function aiAsk(ai: { provider: AiProvider; key: string; model: string }, system: string, user: string, json = true): Promise<string> {
+/** fast: 깊이 생각하지 말고 바로 — 페이지 나누기처럼 답이 짧은 일 (사용자 요청: 너무 오래 걸림) */
+export async function aiAsk(ai: { provider: AiProvider; key: string; model: string }, system: string, user: string, json = true, fast = false): Promise<string> {
   if (ai.provider === 'gemini') {
+    // 붐비면 기다리지 않고 바로 다음 모델로 — 한 바퀴 다 붐비면 잠깐 쉬고 한 바퀴 더
     const models = [...new Set([ai.model, ...GEMINI_FALLBACK])];
     let err: unknown;
-    for (const [k, model] of models.entries()) {
-      try {
-        const r = await call(() => fetch(`https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent`, {
+    let think = fast;   // 생각 줄이기 설정을 모르는 모델이면(400) 빼고 다시
+    for (let round = 0; round < 2; round++) {
+      if (round) await wait(1500);
+      for (const [k, model] of models.entries()) {
+        const req = (t: boolean) => call(() => fetch(`https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent`, {
           method: 'POST',
           headers: { 'content-type': 'application/json', 'x-goog-api-key': ai.key },
           body: JSON.stringify({
             systemInstruction: { parts: [{ text: system }] },
             contents: [{ role: 'user', parts: [{ text: user }] }],
-            generationConfig: json ? { responseMimeType: 'application/json' } : {},
+            generationConfig: {
+              ...(json ? { responseMimeType: 'application/json' } : {}),
+              ...(t ? { thinkingConfig: { thinkingBudget: 0 } } : {}),
+            },
           }),
-        }));
-        const j = await r.json();
-        return (j?.candidates?.[0]?.content?.parts ?? []).map((p: { text?: string }) => p.text ?? '').join('');
-      } catch (e) {
-        // 붐빔(또는 대신 쓰는 모델이 없음)일 때만 다음 모델로 — 키 오류 등은 바로 알린다
-        const st = e instanceof HttpErr ? e.status : 0;
-        if (!(BUSY.has(st) || (k > 0 && st === 404))) throw e;
-        err = e;
+        }), 1);
+        try {
+          let r: Response;
+          try { r = await req(think); } catch (e) {
+            if (think && e instanceof HttpErr && e.status === 400) { think = false; r = await req(false); } else throw e;
+          }
+          const j = await r.json();
+          return (j?.candidates?.[0]?.content?.parts ?? []).map((p: { text?: string }) => p.text ?? '').join('');
+        } catch (e) {
+          // 붐빔·연결 끊김(또는 대신 쓰는 모델이 없음)일 때만 다음 모델로 — 키 오류 등은 바로 알린다
+          const st = e instanceof HttpErr ? e.status : 0;
+          if (e instanceof HttpErr && !(BUSY.has(st) || (k > 0 && st === 404))) throw e;
+          err = e;
+        }
       }
     }
     throw err;
