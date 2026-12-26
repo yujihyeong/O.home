@@ -18,13 +18,41 @@ export async function aiSplitPages(paras: string[], want: number, ai: { provider
   const n = Math.max(1, Math.min(want, m));
   if (n === 1) return pagesFromCuts(paras, units, [0, m]);
   const list = units.map((u, i) => `[${i}] (¶${u.p + 1}) ${paras[u.p].slice(u.from, u.to).replace(/\s+/g, ' ').trim()}`).join('\n');
-  const raw = await aiAsk(ai, SYSTEM, `N = ${n}\n덩이 수 = ${m} (번호 0 ~ ${m - 1})\n\n${list}`);
-  const s = raw.trim().replace(/^```(?:json)?\s*|\s*```$/g, '');
-  const a = s.indexOf('{'), b = s.lastIndexOf('}');
-  const j = JSON.parse(a >= 0 && b > a ? s.slice(a, b + 1) : s);
-  const cuts = [...new Set<number>((Array.isArray(j?.cuts) ? j.cuts : []).map(Number))]
-    .filter(x => Number.isInteger(x) && x > 0 && x < m)
-    .sort((x, y) => x - y);
-  if (cuts.length !== n - 1) throw new Error(`AI가 ${n}장으로 나누지 못했어요`);
+  const ask = async () => {
+    const raw = await aiAsk(ai, SYSTEM, `N = ${n}\n덩이 수 = ${m} (번호 0 ~ ${m - 1})\n\n${list}`);
+    const s = raw.trim().replace(/^```(?:json)?\s*|\s*```$/g, '');
+    const a = s.indexOf('{'), b = s.lastIndexOf('}');
+    const j = JSON.parse(a >= 0 && b > a ? s.slice(a, b + 1) : s);
+    return [...new Set<number>((Array.isArray(j?.cuts) ? j.cuts : []).map(Number))]
+      .filter(x => Number.isInteger(x) && x > 0 && x < m)
+      .sort((x, y) => x - y);
+  };
+  // 답이 깨져 왔으면 한 번 더 묻는다
+  let cuts: number[];
+  try { cuts = await ask(); } catch (e) { if (e instanceof SyntaxError) cuts = await ask(); else throw e; }
+  if (!cuts.length && n > 1) cuts = await ask();
+  // 장 수가 조금 어긋나면 AI가 고른 자리를 살려 맞춘다 (사용자 요청 — 길면 자꾸 「못 나눴다」)
+  const len = units.map(u => u.to - u.from);
+  const size = (a: number, b: number) => len.slice(a, b).reduce((x, y) => x + y, 0);
+  while (cuts.length > n - 1) {
+    // 빼도 가장 긴 장이 가장 덜 길어지는 자리를 뺀다
+    let best = 0, bestMax = Infinity;
+    cuts.forEach((_, i) => {
+      const c = [0, ...cuts.filter((__, k) => k !== i), m];
+      const mx = Math.max(...c.slice(1).map((b, k) => size(c[k], b)));
+      if (mx < bestMax) { bestMax = mx; best = i; }
+    });
+    cuts.splice(best, 1);
+  }
+  while (cuts.length < n - 1) {
+    // 가장 긴 장을 분량 가운데에서 한 번 더 나눈다
+    const c = [0, ...cuts, m];
+    let li = -1, lmax = -1;
+    for (let k = 0; k < c.length - 1; k++) if (c[k + 1] - c[k] > 1 && size(c[k], c[k + 1]) > lmax) { lmax = size(c[k], c[k + 1]); li = k; }
+    if (li < 0) break;
+    let acc = 0, at = c[li] + 1;
+    for (let x = c[li]; x < c[li + 1] - 1; x++) { acc += len[x]; if (acc >= lmax / 2) { at = x + 1; break; } }
+    cuts = [...cuts, at].sort((x, y) => x - y);
+  }
   return pagesFromCuts(paras, units, [0, ...cuts, m]);
 }
