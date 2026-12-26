@@ -75,27 +75,64 @@ const errMsg = async (r: Response) => {
   if (r.status === 401 || r.status === 403) return '키가 맞지 않거나 권한이 없어요';
   if (r.status === 429) return '사용량 한도에 걸렸어요 — 잠시 뒤 다시 해 주세요';
   if (r.status === 404) return `모델을 찾지 못했어요${t ? ` (${t})` : ''}`;
+  if (r.status === 503 || r.status === 529 || /high demand|overloaded/i.test(t)) return 'AI 쪽이 지금 붐벼요 — 여러 번 다시 시도했는데도 안 됐어요. 잠시 뒤 다시 해 주세요';
   return `${r.status} ${t}`.trim();
 };
+
+/* 붐빔·일시 오류는 다시 시도 (사용자 요청 — 「503 high demand」로 자꾸 실패).
+   같은 모델로 잠깐 쉬었다 다시 → 그래도 안 되면 Gemini는 다른 가벼운 모델로 넘어간다 */
+const BUSY = new Set([429, 500, 502, 503, 504, 529]);
+const wait = (ms: number) => new Promise(res => setTimeout(res, ms));
+class HttpErr extends Error { constructor(public status: number, msg: string) { super(msg); } }
+async function call(make: () => Promise<Response>): Promise<Response> {
+  let last: unknown;
+  for (let i = 0; i < 3; i++) {
+    if (i) await wait(1200 * 2 ** (i - 1) + Math.random() * 400);
+    try {
+      const r = await make();
+      if (r.ok) return r;
+      if (!BUSY.has(r.status) || i === 2) throw new HttpErr(r.status, await errMsg(r));
+      last = new HttpErr(r.status, await errMsg(r));
+    } catch (e) {
+      if (e instanceof HttpErr) throw e;
+      last = e;   // 연결 끊김 — 다시
+      if (i === 2) throw e;
+    }
+  }
+  throw last;
+}
+/** Gemini가 붐빌 때 차례로 넘어갈 모델 — 고른 모델이 먼저 */
+const GEMINI_FALLBACK = ['gemini-flash-latest', 'gemini-2.5-flash', 'gemini-flash-lite-latest', 'gemini-2.5-flash-lite'];
 
 /** AI에게 한 번 묻고 글로 돌려받는다 — json이면 JSON만 답하게 한다 */
 export async function aiAsk(ai: { provider: AiProvider; key: string; model: string }, system: string, user: string, json = true): Promise<string> {
   if (ai.provider === 'gemini') {
-    const r = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(ai.model)}:generateContent`, {
-      method: 'POST',
-      headers: { 'content-type': 'application/json', 'x-goog-api-key': ai.key },
-      body: JSON.stringify({
-        systemInstruction: { parts: [{ text: system }] },
-        contents: [{ role: 'user', parts: [{ text: user }] }],
-        generationConfig: json ? { responseMimeType: 'application/json' } : {},
-      }),
-    });
-    if (!r.ok) throw new Error(await errMsg(r));
-    const j = await r.json();
-    return (j?.candidates?.[0]?.content?.parts ?? []).map((p: { text?: string }) => p.text ?? '').join('');
+    const models = [...new Set([ai.model, ...GEMINI_FALLBACK])];
+    let err: unknown;
+    for (const [k, model] of models.entries()) {
+      try {
+        const r = await call(() => fetch(`https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent`, {
+          method: 'POST',
+          headers: { 'content-type': 'application/json', 'x-goog-api-key': ai.key },
+          body: JSON.stringify({
+            systemInstruction: { parts: [{ text: system }] },
+            contents: [{ role: 'user', parts: [{ text: user }] }],
+            generationConfig: json ? { responseMimeType: 'application/json' } : {},
+          }),
+        }));
+        const j = await r.json();
+        return (j?.candidates?.[0]?.content?.parts ?? []).map((p: { text?: string }) => p.text ?? '').join('');
+      } catch (e) {
+        // 붐빔(또는 대신 쓰는 모델이 없음)일 때만 다음 모델로 — 키 오류 등은 바로 알린다
+        const st = e instanceof HttpErr ? e.status : 0;
+        if (!(BUSY.has(st) || (k > 0 && st === 404))) throw e;
+        err = e;
+      }
+    }
+    throw err;
   }
   if (ai.provider === 'claude') {
-    const r = await fetch('https://api.anthropic.com/v1/messages', {
+    const r = await call(() => fetch('https://api.anthropic.com/v1/messages', {
       method: 'POST',
       headers: {
         'content-type': 'application/json',
@@ -108,13 +145,12 @@ export async function aiAsk(ai: { provider: AiProvider; key: string; model: stri
         output_config: { effort: 'low' },
         messages: [{ role: 'user', content: user }],
       }),
-    });
-    if (!r.ok) throw new Error(await errMsg(r));
+    }));
     const j = await r.json();
     if (j?.stop_reason === 'refusal') throw new Error('AI가 이 글은 검사하지 않겠다고 했어요');
     return (j?.content ?? []).filter((b: { type: string }) => b.type === 'text').map((b: { text: string }) => b.text).join('');
   }
-  const r = await fetch('https://api.openai.com/v1/chat/completions', {
+  const r = await call(() => fetch('https://api.openai.com/v1/chat/completions', {
     method: 'POST',
     headers: { 'content-type': 'application/json', authorization: `Bearer ${ai.key}` },
     body: JSON.stringify({
@@ -122,8 +158,7 @@ export async function aiAsk(ai: { provider: AiProvider; key: string; model: stri
       messages: [{ role: 'system', content: system }, { role: 'user', content: user }],
       ...(json ? { response_format: { type: 'json_object' } } : {}),
     }),
-  });
-  if (!r.ok) throw new Error(await errMsg(r));
+  }));
   const j = await r.json();
   return j?.choices?.[0]?.message?.content ?? '';
 }
